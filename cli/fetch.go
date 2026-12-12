@@ -7,6 +7,7 @@ package main
 //     API with a token (GITHUB_TOKEN / GH_TOKEN, or the GitHub CLI's login: "gh auth login")
 
 import (
+	"os/user"
 	"archive/tar"
 	"compress/gzip"
 	"crypto/sha256"
@@ -31,8 +32,20 @@ func githubToken() string {
 			return v
 		}
 	}
-	// saved by the installer (~/.apx/token) so auto-update keeps working for the private repo
+	// saved by the installer (~/.apx/token) so auto-update keeps working for the private repo —
+	// also the desktop user's copy when setup runs elevated (pkexec / sudo) to install into /opt
+	homes := []string{}
 	if h, err := os.UserHomeDir(); err == nil {
+		homes = append(homes, h)
+	}
+	for _, k := range []string{"PKEXEC_UID", "SUDO_UID"} {
+		if v := os.Getenv(k); v != "" {
+			if u, err := user.LookupId(v); err == nil {
+				homes = append(homes, u.HomeDir)
+			}
+		}
+	}
+	for _, h := range homes {
 		if b, err := os.ReadFile(filepath.Join(h, ".apx", "token")); err == nil && len(strings.TrimSpace(string(b))) > 0 {
 			return strings.TrimSpace(string(b))
 		}
