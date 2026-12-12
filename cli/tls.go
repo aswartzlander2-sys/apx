@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -149,4 +150,23 @@ func writeConfigMap(path string, m map[string]any, _ []byte) error {
 		return err
 	}
 	return os.WriteFile(path, b, 0o600) // no BOM: Node's JSON parser rejects one
+}
+
+// ensureAutoCert makes the self-signed certificate the web app uses for https when no certificate of
+// your own is set up. (On Linux the app can also make it itself with openssl; this covers Windows and
+// macOS, and is skipped for system-wide installs whose data folder belongs to the service.)
+func ensureAutoCert(in *Install) {
+	if in == nil || (in.Mode == "admin" && runtime.GOOS == "linux") {
+		return
+	}
+	cert, key := filepath.Join(in.DataDir, "tls-auto-cert.pem"), filepath.Join(in.DataDir, "tls-auto-key.pem")
+	if _, err := os.Stat(cert); err == nil {
+		return
+	}
+	c, k, err := genSelfSigned()
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(cert, c, 0o644)
+	_ = os.WriteFile(key, k, 0o600)
 }

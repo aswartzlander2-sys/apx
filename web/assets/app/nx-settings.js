@@ -262,11 +262,11 @@
             <div class="field"><label>Website</label><input class="input" maxlength="200" data-k="website" placeholder="example.com"></div></div>
         </div></div>
         <div class="card"><h3><i class="fa-solid fa-user-lock"></i> Social profile</h3>
-          <p data-privtext>${NX.me.is_private ? 'Your account is <b>private</b>: only people you approve see your posts, stories, followers and following.' : 'Your account is <b>public</b>: anyone signed in can see your posts. New followers don’t need approval.'}</p>
+          <p data-privtext>${NX.me.is_private ? 'Your account is <b>private</b>: only your friends see your posts, stories and friends list.' : 'Your account is <b>public</b>: anyone signed in can see your public posts. Friend requests still need your answer.'}</p>
           <div class="row" style="flex-wrap:wrap;gap:8px">
             <button class="btn btn-primary btn-sm" data-priv>${NX.me.is_private ? '<i class="fa-solid fa-earth-americas"></i>Make my account public' : '<i class="fa-solid fa-lock"></i>Make my account private'}</button>
             <a class="btn btn-ghost btn-sm" href="#/u/${esc(NX.me.username)}"><i class="fa-solid fa-circle-user"></i>View my profile</a>
-            <a class="btn btn-quiet btn-sm" href="#/requests"><i class="fa-solid fa-user-clock"></i>Follow requests</a></div></div>
+            <a class="btn btn-quiet btn-sm" href="#/requests"><i class="fa-solid fa-user-clock"></i>Friend requests</a></div></div>
         <div class="card"><h3><i class="fa-solid fa-image"></i> Avatar & banner</h3><p>Square images work best for avatars. Uploads are resized and optimised automatically.</p>
           <div class="row" style="flex-wrap:wrap;gap:8px">
             <label class="btn btn-primary btn-sm"><i class="fa-solid fa-upload"></i>Change avatar<input type="file" accept="image/*" hidden data-up="avatar_url"></label>
@@ -285,7 +285,7 @@
     NX.ax?.embedProfile(b.querySelector('[data-axprof]'));
     b.querySelector('[data-priv]').onclick = async () => {
       const to = !NX.me.is_private;
-      if (!(await NX.confirm({ title: to ? 'Make your account private?' : 'Make your account public?', body: to ? 'Only people you approve will see your posts, stories, followers and following. People who already follow you stay.' : 'Anyone signed in can see your posts. Everyone waiting on a follow request is approved.', ok: to ? 'Go private' : 'Go public' }))) return;
+      if (!(await NX.confirm({ title: to ? 'Make your account private?' : 'Make your account public?', body: to ? 'Only your friends will see your posts, stories and friends list.' : 'Anyone signed in can see your public posts. Friend requests still need your answer.', ok: to ? 'Go private' : 'Go public' }))) return;
       const { error } = await window.db.rpc('set_account_private', { p_private: to });
       if (error) return NX.fail(error);
       NX.me.is_private = to; NX.toast(to ? 'Your account is private' : 'Your account is public');

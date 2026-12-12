@@ -12,7 +12,7 @@ const ago = (t) => {
 const hhmm = (t) => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const name = (p) => safe(p?.display_name || p?.username || 'someone');
 const at = (p) => '@' + safe(p?.username || '?');
-const VIS = { public: 'Everyone', followers: 'Followers', friends: 'Friends', only_me: 'Only me' };
+const VIS = { public: 'Everyone', followers: 'Friends', friends: 'Friends', only_me: 'Only me' };
 
 export class ApxApp {
   constructor({ term, pg, rt, uid, user }) { this.t = term; this.pg = pg; this.rt = rt; this.uid = uid; this.user = user; }
@@ -36,18 +36,18 @@ export class ApxApp {
       const friendReq = (inbox?.friendships || []).filter((f) => f.status === 'pending' && f.friend_id === this.uid).length;
       const me = await this.rest({ table: 'profiles', select: 'username,display_name,is_private', filters: [{ col: 'id', op: 'eq', val: this.uid }], single: 'one' });
       const items = [
-        { label: 'Feed', hint: 'posts from people you follow and your friends', value: 'feed' },
+        { label: 'Feed', hint: 'posts from your friends', value: 'feed' },
         { label: 'Explore', hint: 'public posts from everyone', value: 'explore' },
         { label: 'New post', hint: 'share something', value: 'post' },
         { label: 'Messages' + (unreadDm ? `  (${unreadDm})` : ''), hint: 'chats and group chats', value: 'messages' },
         { label: 'Servers', hint: 'your servers and their channels', value: 'servers' },
-        { label: 'Notifications' + (unreadN ? `  (${unreadN})` : ''), hint: 'likes, comments, follows', value: 'notes' },
+        { label: 'Notifications' + (unreadN ? `  (${unreadN})` : ''), hint: 'likes, comments, friend requests', value: 'notes' },
         { label: 'Requests' + (reqs?.length ? `  (${reqs.length})` : ''), hint: 'people who want to be friends', value: 'requests' },
         { label: 'People', hint: 'search and suggestions', value: 'people' },
         { label: 'Friends', hint: 'your friends list', value: 'friends' },
         { label: 'Blinks', hint: 'blinks and streaks', value: 'snaps' },
         { label: 'My profile', hint: at(me), value: 'me' },
-        { label: me?.is_private ? 'Account: Private' : 'Account: Public', hint: me?.is_private ? 'only approved followers see your posts' : 'anyone can see your posts', value: 'privacy' },
+        { label: me?.is_private ? 'Account: Private' : 'Account: Public', hint: me?.is_private ? 'only your friends see your posts' : 'anyone can see your posts', value: 'privacy' },
         { label: 'Sign out', hint: '', value: 'quit' },
       ];
       const v = await this.t.menu(`Hi, ${name(me)}`, items, { start, back: false, sub: `${at(me)} · signed in with apxc` });
@@ -81,7 +81,7 @@ export class ApxApp {
     for (;;) {
       const items = list.map((p) => this.postItem(p));
       if (list.length >= 40) items.push({ label: 'Load more…', value: '__more' });
-      const v = await this.t.menu(title, items, { start, sub: list.length ? '' : (fn === 'feed' ? 'Follow people (People → Search) to fill your feed.' : '') });
+      const v = await this.t.menu(title, items, { start, sub: list.length ? '' : (fn === 'feed' ? 'Add friends (People → Search) to fill your feed.' : '') });
       if (v === null) return;
       if (v === '__more') { const more = await this.flash(() => this.rpc(fn, { ...args, p_before: list.at(-1).created_at, p_limit: 40 })); if (more) list = list.concat(more); start = items.length - 1; continue; }
       start = items.findIndex((i) => i.value === v);
@@ -157,7 +157,7 @@ export class ApxApp {
     const priv = (await this.rest({ table: 'profiles', select: 'is_private', filters: [{ col: 'id', op: 'eq', val: this.uid }], single: 'one' }))?.is_private;
     const vis = await this.t.menu('Who can see it?', [
       ...(priv ? [] : [{ label: 'Everyone', hint: 'anyone signed in', value: 'public' }]),
-      { label: 'Followers', hint: 'people who follow you, and friends', value: 'followers' },
+      
       { label: 'Friends', hint: 'only your friends', value: 'friends' },
       { label: 'Only me', hint: 'a private note', value: 'only_me' },
     ]);
@@ -324,7 +324,7 @@ export class ApxApp {
 
   /* ================= notifications / requests ================= */
   async notifications() {
-    const TXT = { follow: 'started following you', follow_request: 'asked to follow you', follow_accepted: 'accepted your follow request', like: 'liked your post', comment: 'commented', comment_like: 'liked your comment', mention: 'mentioned you', snap: 'sent you a blink', story_reply: 'replied to your story', share: 'shared your post', friend_request: 'sent you a friend request', friend_accepted: 'accepted your friend request' };
+    const TXT = { follow: 'added you', follow_request: 'sent you a friend request', follow_accepted: 'accepted your follow request', like: 'liked your post', comment: 'commented', comment_like: 'liked your comment', mention: 'mentioned you', snap: 'sent you a blink', story_reply: 'replied to your story', share: 'shared your post', friend_request: 'sent you a friend request', friend_accepted: 'accepted your friend request' };
     let list = await this.flash(() => this.rpc('notifications_list', { p_limit: 80 }));
     if (!list) return;
     this.rpc('notifications_read').catch(() => {});
@@ -343,11 +343,11 @@ export class ApxApp {
     for (;;) {
       const list = await this.rpc('follow_requests').catch(() => []);
       const items = list.map((p) => ({ label: `${name(p)}`, hint: `${at(p)} · ${ago(p.requested_at)}`, value: p.id }));
-      const v = await this.t.menu('Requests', items, { sub: items.length ? 'Following someone asks them to be friends. Accept to be friends: you see each other’s posts and can message and send blinks.' : 'No one is waiting.' });
+      const v = await this.t.menu('Requests', items, { sub: items.length ? 'Accept to be friends: you see each other’s posts and can message and send blinks.' : 'No one is waiting.' });
       if (v === null) return;
       const a = await this.t.menu('Request', [{ label: 'Accept', hint: 'you become friends', value: 'y' }, { label: 'Delete', value: 'n' }]);
-      if (a === 'y') await this.flash(() => this.rpc('accept_follow', { p_from: v }), 'You’re friends now');
-      if (a === 'n') await this.flash(() => this.rpc('remove_follower', { p_from: v }), 'Deleted');
+      if (a === 'y') await this.flash(() => this.rpc('accept_friend_request', { p_from: v }), 'You’re friends now');
+      if (a === 'n') await this.flash(() => this.rpc('remove_friend', { p_other: v }), 'Deleted');
     }
   }
 
@@ -362,7 +362,7 @@ export class ApxApp {
       else list = await this.flash(() => this.rpc('suggested_people', { p_limit: 20 }));
       if (!list) continue;
       for (;;) {
-        const p = await this.t.menu(v === 'search' ? 'Results' : 'Suggested', list.map((x) => ({ label: `${name(x)}  ${at(x)}${x.is_private ? ' 🔒' : ''}`, hint: `${x.followers ?? 0} followers${x.mutuals ? ` · ${x.mutuals} mutual` : ''}${x.you_follow ? ` · ${x.you_follow === 'pending' ? 'requested' : 'following'}` : ''}`, value: x.username })), { sub: list.length ? '' : 'No one found.' });
+        const p = await this.t.menu(v === 'search' ? 'Results' : 'Suggested', list.map((x) => ({ label: `${name(x)}  ${at(x)}${x.is_private ? ' 🔒' : ''}`, hint: `${x.friends ?? 0} friends${x.mutuals ? ' · ' + x.mutuals + ' mutual' : ''}${x.friend ? ' · ' + (x.friend === 'friends' ? 'friends' : x.friend === 'sent' ? 'request sent' : 'wants to be friends') : ''}`, value: x.username })), { sub: list.length ? '' : 'No one found.' });
         if (p === null) break;
         await this.profile(p);
       }
@@ -391,40 +391,37 @@ export class ApxApp {
         this.t.write(`  ${C.b}${p.posts}${C.reset} posts   ${C.b}${p.followers}${C.reset} followers   ${C.b}${p.following}${C.reset} following${r.follows_me === 'accepted' ? `   ${C.dgry}follows you${C.reset}` : ''}${r.friend === 'friends' ? `   ${C.dgry}friends${C.reset}` : ''}\n`);
         if (p.bio) wrap(safe(p.bio), w).slice(0, 4).forEach((l) => this.t.write('  ' + l + '\n'));
         if (p.website) this.t.write(`  ${C.ul}${safe(p.website)}${C.reset}\n`);
-        if (!p.can_view && !r.me) this.t.write(`\n  ${C.dgry}🔒 This account is private. Follow it to see posts.${C.reset}\n`);
+        if (!p.can_view && !r.me) this.t.write(`\n  ${C.dgry}🔒 This account is private. Add them as a friend to see posts.${C.reset}\n`);
         this.t.write('\n');
       };
       const items = [];
       if (r.me) {
-        items.push({ label: 'My posts', value: 'posts' }, { label: 'Followers', value: 'followers' }, { label: 'Following', value: 'following' },
+        items.push({ label: 'My posts', value: 'posts' }, { label: 'Friends', value: 'friends' },
           { label: 'Edit name', value: 'ename' }, { label: 'Edit bio', value: 'ebio' }, { label: 'Edit website', value: 'eweb' });
       } else if (r.blocked) items.push({ label: 'Unblock', value: 'unblock' });
       else {
-        // one relationship: following someone asks them to be friends
-        if (r.friend === 'received' || r.follows_me === 'pending') items.push({ label: 'Accept request', hint: 'you become friends', value: 'accept' });
-        items.push({ label: r.friend === 'friends' ? 'Unfriend' : r.following === 'pending' ? 'Cancel request' : r.following === 'accepted' ? 'Unfollow' : (r.follows_me === 'accepted' ? 'Follow back' : 'Follow'), hint: r.friend === 'friends' ? '' : r.following ? '' : 'also asks to be friends', value: 'follow' });
+        // friends only
+        if (r.friend === 'received') items.push({ label: 'Accept friend request', hint: 'you become friends', value: 'accept' });
+        items.push({ label: r.friend === 'friends' ? 'Unfriend' : r.friend === 'sent' ? 'Cancel friend request' : r.friend === 'received' ? 'Delete friend request' : 'Add friend', value: 'follow' });
         if (r.friend === 'friends') items.push({ label: 'Message', value: 'msg' });
-        if (p.can_view) items.push({ label: `Posts (${p.posts})`, value: 'posts' }, { label: 'Followers', value: 'followers' }, { label: 'Following', value: 'following' });
-        if (r.follows_me === 'accepted') items.push({ label: 'Remove as follower', value: 'rmfollower' });
+        if (p.can_view) items.push({ label: `Posts (${p.posts})`, value: 'posts' }, { label: `Friends (${p.friends ?? 0})`, value: 'friends' });
         items.push({ label: 'Block', value: 'block' });
       }
       const v = await this.t.menu(r.me ? 'My profile' : 'Profile', items, { top, start });
       if (v === null) return;
       start = items.findIndex((i) => i.value === v);
       if (v === 'posts') await this.posts(`${at(p)} · posts`, 'user_posts', { p_user: p.id });
-      if (v === 'followers' || v === 'following') {
-        const list = await this.flash(() => this.rpc('follow_list', { p_user: p.id, p_kind: v }));
-        if (list) { const u = await this.t.menu(`${at(p)} · ${v}`, list.map((x) => ({ label: name(x), hint: at(x) + (x.you_follow ? ' · ' + (x.you_follow === 'pending' ? 'requested' : 'following') : ''), value: x.username }))); if (u) await this.profile(u); }
+      if (v === 'friends') {
+        const list = await this.flash(() => this.rpc('friend_list', { p_user: p.id }));
+        if (list) { const u = await this.t.menu(`${at(p)} · friends`, list.map((x) => ({ label: name(x), hint: at(x), value: x.username }))); if (u) await this.profile(u); }
       }
-      if (v === 'accept') await this.flash(() => this.rpc('accept_follow', { p_from: p.id }), 'You’re friends now');
+      if (v === 'accept') await this.flash(() => this.rpc('accept_friend_request', { p_from: p.id }), 'You’re friends now');
       if (v === 'follow') {
-        if (r.friend === 'friends' || r.following) {
-          if (r.friend === 'friends' && !(await this.t.confirm(`Unfriend ${at(p)}? You stop following each other.`))) continue;
-          await this.flash(() => this.rpc('unfollow_user', { p_user: p.id }), r.friend === 'friends' ? 'Unfriended' : r.following === 'pending' ? 'Request cancelled' : 'Unfollowed');
-        } else { const st = await this.flash(() => this.rpc('follow_user', { p_user: p.id })); if (st) { this.t.ok(st === 'friends' ? 'You’re friends now' : st === 'pending' ? 'Request sent' : 'Following — they can follow back to be friends'); await sleep(800); } }
+        if (r.friend === 'friends' && !(await this.t.confirm(`Unfriend ${at(p)}?`))) continue;
+        if (r.friend) await this.flash(() => this.rpc('remove_friend', { p_other: p.id }), r.friend === 'friends' ? 'Unfriended' : 'Done');
+        else { const st = await this.flash(() => this.rpc('follow_user', { p_user: p.id })); if (st) { this.t.ok(st === 'friends' ? 'You’re friends now' : 'Friend request sent'); await sleep(800); } }
       }
       if (v === 'msg') { const id = await this.flash(() => this.rpc('open_dm', { p_other: p.id })); if (id) await this.chat({ kind: 'dm', id, title: name(p) }); }
-      if (v === 'rmfollower' && (await this.t.confirm(`Remove ${at(p)} from your followers?`))) await this.flash(() => this.rpc('remove_follower', { p_from: p.id }), 'Removed');
       if (v === 'block' && (await this.t.confirm(`Block ${at(p)}? They won’t be able to see your posts or message you.`))) await this.flash(() => this.rest({ table: 'blocked_users', method: 'POST', body: { user_id: this.uid, blocked_id: p.id } }), 'Blocked');
       if (v === 'unblock') await this.flash(() => this.rest({ table: 'blocked_users', method: 'DELETE', filters: [{ col: 'user_id', op: 'eq', val: this.uid }, { col: 'blocked_id', op: 'eq', val: p.id }] }), 'Unblocked');
       const edit = { ename: ['display_name', 'Display name:', 64, p.display_name], ebio: ['bio', 'Bio:', 1000, p.bio], eweb: ['website', 'Website:', 200, p.website] }[v];
@@ -435,8 +432,12 @@ export class ApxApp {
   async privacy(me) {
     this.t.header('Account privacy');
     this.t.write(me.is_private
-      ? `  Your account is ${C.b}private${C.reset}: only people you approve see your posts, stories,\n  followers and following. Going public approves every waiting request.\n\n`
-      : `  Your account is ${C.b}public${C.reset}: anyone signed in can see your posts.\n  Going private means new followers have to ask first.\n\n`);
+      ? `  Your account is ${C.b}private${C.reset}: only your friends see your posts and stories.
+
+`
+      : `  Your account is ${C.b}public${C.reset}: anyone signed in can see your public posts.
+
+`);
     if (await this.t.confirm(me.is_private ? 'Make my account public?' : 'Make my account private?')) await this.flash(() => this.rpc('set_account_private', { p_private: !me.is_private }), 'Saved');
   }
 

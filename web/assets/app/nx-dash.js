@@ -9,8 +9,16 @@
   const P = () => NX.people;
 
   /* ---------- what's new ---------- */
-  const VERSION = '1.4';
+  const VERSION = '1.5';
   const CHANGELOG = [
+    {
+      v: '1.5', date: '2026-12-12', title: 'Just friends, and https',
+      items: [
+        ['fa-user-plus', 'No followers or following: Add friend sends a friend request, accept it and you’re friends. One notification per step.'],
+        ['fa-lock', 'The app answers on http and https on the same port (https uses this server’s own certificate).'],
+        ['fa-terminal', 'apxc’s ports answer browsers too, over http and https.'],
+      ],
+    },
     {
       v: '1.4', date: '2026-12-12', title: 'One sidebar, Blinks, and apxc anywhere',
       items: [
@@ -23,7 +31,7 @@
     {
       v: '1.3', date: '2026-12-12', title: 'Home is your feed',
       items: [
-        ['fa-house', 'Home keeps your greeting, clock and weather, with For you, Following and Explore right below.'],
+        ['fa-house', 'Home keeps your greeting, clock and weather, with For you, Friends and Explore right below.'],
         ['fa-paper-plane', 'Messages, Blinks (tap a friend to blink them) and your servers sit next to the feed.'],
         ['fa-table-cells', 'A new loading screen: the squares settle while Antiplex gets ready.'],
         ['fa-terminal', 'apx start / restart / status have a new look, and one script updates everything.'],
@@ -33,11 +41,11 @@
       v: '1.2', date: '2026-12-12', title: 'One app: feed, blinks and messages together',
       items: [
         ['fa-table-columns', 'One sidebar for everything: Feed, Explore, Blinks, Notifications, Requests, Saved, Profile and your Messages.'],
-        ['fa-user-plus', 'Following someone now asks them to be friends. Accept (or follow back) and you’re friends: you see each other’s posts, even on private accounts.'],
+        ['fa-user-plus', 'Add friend sends a friend request. Accept it and you’re friends: you see each other’s posts, even on private accounts.'],
         ['fa-image', 'Click a post to open it in a big window with its comments, like, share, send and save.'],
         ['fa-download', 'Blink Memories: save blinks for yourself, then send them later or add them to your story.'],
         ['fa-clock-rotate-left', 'Story archive on your profile: your stories stay there after their 24 hours.'],
-        ['fa-lock', 'Private accounts post to followers at most — never to everyone.'],
+        ['fa-lock', 'Private accounts post to friends at most — never to everyone.'],
         ['fa-id-badge', 'Your profile and Settings → Profile are one: pronouns, website and public/private are there too.'],
       ],
     },
@@ -46,8 +54,7 @@
       items: [
         ['fa-server', 'Self-hosted: everything runs on this server — accounts, chats, posts and files. No outside services.'],
         ['fa-images', 'Feed and Explore: photo, video and text posts with likes, comments, saves and shares.'],
-        ['fa-user-lock', 'Public or private accounts. Private accounts approve every follower first.'],
-        ['fa-user-plus', 'Following and friends are separate: following is one-way, friends is both ways and unlocks messages and blinks.'],
+        ['fa-user-lock', 'Public or private accounts. Private accounts show posts to friends only.'],
         ['fa-circle-play', 'Stories that last 24 hours, and Blinks: photos and videos that disappear after they’re opened (with streaks).'],
         ['fa-comments', 'Messages: one inbox for chats and group chats, plus servers with channels, voice and video.'],
         ['fa-hard-drive', 'Storage on this server, or in NextDimension once the owner links it in the admin console.'],

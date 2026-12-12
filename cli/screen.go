@@ -90,9 +90,10 @@ func printAccess(in *Install) {
 		fmt.Printf("  %s●%s %sAntiplex isn’t answering%s %s(run \"apx logs\")%s\n", bred, reset, bold, reset, grey, reset)
 	}
 	rule()
-	row("Web app", fmt.Sprintf("%s%s://localhost:%d/%s", bold, scheme, in.Frontend, reset))
+	_ = scheme
+	row("Web app", fmt.Sprintf("%shttp://localhost:%d/%s  %s·  https://localhost:%d/%s", bold, in.Frontend, reset, grey, in.Frontend, reset))
 	if host != "" {
-		row("On your network", fmt.Sprintf("%s://%s:%d/", scheme, host, in.Frontend))
+		row("On your network", fmt.Sprintf("http://%s:%d/  %s·  https://%s:%d/%s", host, in.Frontend, grey, host, in.Frontend, reset))
 	}
 	apxPorts := []int{515, 915}
 	if cfg, _, err := readConfigMap(in.ConfigFile); err == nil {
@@ -128,8 +129,8 @@ func printAccess(in *Install) {
 	row("Data", in.DataDir)
 	rule()
 	if scheme == "http" {
-		warnLine("The connection isn’t encrypted (http). Fine on your own network; for the internet,")
-		fmt.Printf("    put it behind HTTPS or run %sapx tls --self-signed%s.\n", bold, reset)
+		fmt.Printf("  %s·%s Both http and https answer on the same port. https uses a self-signed certificate\n", grey, reset)
+		fmt.Printf("    %s(browsers ask once) — for a warning-free one, put it behind a proxy with a real domain.%s\n", grey, reset)
 	}
 	fmt.Printf("  %s·%s A new server asks for the Owner account on the first visit.\n", grey, reset)
 	fmt.Printf("  %s·%s %sapx stop%s · %sapx restart%s · %sapx update%s · %sapx logs -f%s\n\n", grey, reset, bold, reset, bold, reset, bold, reset, bold, reset)

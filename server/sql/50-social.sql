@@ -430,6 +430,7 @@ begin
     'posts', (select count(*) from public.posts where author_id = p.id and (v_can and public.ax_can_view_post(id))),
     'followers', (select count(*) from public.follows where followee_id = p.id and status = 'accepted'),
     'following', (select count(*) from public.follows where follower_id = p.id and status = 'accepted'),
+    'friends', public.ax_friend_count(p.id),
     'relation', v_rel);
 end $$;
 
@@ -1025,3 +1026,115 @@ returns setof jsonb language sql stable security invoker set search_path = publi
   offset greatest(coalesce(p_offset, 0), 0) limit least(greatest(coalesce(p_limit, 15), 1), 50);
 $$;
 grant execute on function public.for_you(int, int) to authenticated;
+
+/* ======================= friends only (no followers / following) ======================= */
+-- "Add friend" sends a request; accepting makes you friends. (Friends also follow each other
+-- underneath, so feeds keep working.) One notification per step.
+create or replace function public.ax_request(p_me uuid, p_other uuid)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  if p_other = p_me then raise exception 'You can''t add yourself.' using errcode = '22023'; end if;
+  if not exists (select 1 from public.profiles where id = p_other) then raise exception 'That account doesn''t exist.' using errcode = 'P0002'; end if;
+  if public.nx_blocked_between(p_me, p_other) then raise exception 'You can''t add this person.' using errcode = '42501'; end if;
+  if exists (select 1 from public.friendships where status = 'accepted' and ((user_id = p_me and friend_id = p_other) or (user_id = p_other and friend_id = p_me))) then
+    return 'friends';
+  end if;
+  -- they already asked me: that's a yes
+  if exists (select 1 from public.friendships where user_id = p_other and friend_id = p_me) then
+    perform public.ax_accept(p_me, p_other);
+    return 'friends';
+  end if;
+  insert into public.friendships (user_id, friend_id, status) values (p_me, p_other, 'pending')
+    on conflict (user_id, friend_id) do nothing;
+  return 'pending';
+end $$;
+
+create or replace function public.ax_accept(p_me uuid, p_from uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.friendships where user_id = p_from and friend_id = p_me) then
+    raise exception 'That friend request no longer exists.' using errcode = 'P0002';
+  end if;
+  update public.friendships set status = 'accepted' where user_id = p_from and friend_id = p_me;
+  delete from public.friendships where user_id = p_me and friend_id = p_from;
+  insert into public.follows (follower_id, followee_id, status) values (p_from, p_me, 'accepted'), (p_me, p_from, 'accepted')
+    on conflict (follower_id, followee_id) do update set status = 'accepted';
+end $$;
+
+-- the request list: friend requests only
+create or replace function public.follow_requests()
+returns setof jsonb language sql stable security definer set search_path = public as $$
+  select public.ax_card(f.user_id) || jsonb_build_object('requested_at', f.created_at)
+  from public.friendships f
+  where f.friend_id = auth.uid() and f.status = 'pending' and not public.nx_blocked_between(auth.uid(), f.user_id)
+  order by f.created_at desc;
+$$;
+
+-- follows make no notifications any more; friendships make exactly one per step
+create or replace function public.ax_notify_follow()
+returns trigger language plpgsql security definer set search_path = public as $$ begin return null; end $$;
+create or replace function public.ax_notify_friend()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' and new.status = 'pending' then
+    perform public.ax_notify(new.friend_id, new.user_id, 'friend_request');
+  elsif tg_op = 'UPDATE' and old.status = 'pending' and new.status = 'accepted' then
+    delete from public.notifications where user_id = new.friend_id and actor_id = new.user_id and kind in ('friend_request', 'follow_request', 'follow');
+    perform public.ax_notify(new.user_id, new.friend_id, 'friend_accepted');
+  end if;
+  return null;
+end $$;
+-- clear the old follow-type notifications
+delete from public.notifications where kind in ('follow', 'follow_request', 'follow_accepted');
+
+-- profile counts friends instead of followers / following
+create or replace function public.ax_friend_count(p_user uuid)
+returns bigint language sql stable security definer set search_path = public as $$
+  select count(*) from public.friendships where status = 'accepted' and (user_id = p_user or friend_id = p_user);
+$$;
+create or replace function public.friend_list(p_user uuid)
+returns setof jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_me uuid := public.nx_uid();
+begin
+  if not public.ax_can_view_user(p_user) then raise exception 'This account is private.' using errcode = '42501'; end if;
+  return query select public.ax_card(case when f.user_id = p_user then f.friend_id else f.user_id end)
+      || jsonb_build_object('friend_of_you', public.ax_friends(v_me, case when f.user_id = p_user then f.friend_id else f.user_id end))
+    from public.friendships f where f.status = 'accepted' and (f.user_id = p_user or f.friend_id = p_user)
+      and not public.nx_blocked_between(v_me, case when f.user_id = p_user then f.friend_id else f.user_id end)
+    order by f.created_at desc;
+end $$;
+grant execute on function public.ax_friend_count(uuid), public.friend_list(uuid) to authenticated;
+-- one-way follows from before are gone: only friends follow each other now
+delete from public.follows f where not public.ax_friends(f.follower_id, f.followee_id);
+
+-- friend status for lists: 'friends' | 'sent' | 'received' | null
+create or replace function public.ax_friend_state(p_me uuid, p_other uuid)
+returns text language sql stable security definer set search_path = public as $$
+  select case when status = 'accepted' then 'friends' when user_id = p_me then 'sent' else 'received' end
+  from public.friendships where (user_id = p_me and friend_id = p_other) or (user_id = p_other and friend_id = p_me) limit 1;
+$$;
+create or replace function public.search_people(p_query text, p_limit int default 20)
+returns setof jsonb language sql stable security definer set search_path = public as $$
+  select public.ax_card(p.id) || jsonb_build_object('friend', public.ax_friend_state(auth.uid(), p.id), 'friends', public.ax_friend_count(p.id))
+  from public.profiles p
+  where p.id <> auth.uid() and not p.is_banned and not public.nx_blocked_between(auth.uid(), p.id)
+    and (p.username ilike '%' || btrim(p_query) || '%' or p.display_name ilike '%' || btrim(p_query) || '%')
+  order by (lower(p.username) = lower(btrim(p_query))) desc, length(p.username)
+  limit least(greatest(coalesce(p_limit, 20), 1), 50);
+$$;
+-- people you may know: friends of your friends first, then everyone else
+create or replace function public.suggested_people(p_limit int default 10)
+returns setof jsonb language sql stable security definer set search_path = public as $$
+  select public.ax_card(p.id) || jsonb_build_object('mutuals', s.n, 'friends', public.ax_friend_count(p.id), 'friend', public.ax_friend_state(auth.uid(), p.id))
+  from (
+    select p.id, (select count(*) from public.friendships a join public.friendships b
+                    on (case when a.user_id = auth.uid() then a.friend_id else a.user_id end) in (b.user_id, b.friend_id)
+                  where a.status = 'accepted' and b.status = 'accepted' and auth.uid() in (a.user_id, a.friend_id) and p.id in (b.user_id, b.friend_id)) as n
+    from public.profiles p where p.id <> auth.uid()
+  ) s join public.profiles p on p.id = s.id
+  where not p.is_banned and not public.nx_blocked_between(auth.uid(), p.id)
+    and not exists (select 1 from public.friendships f where (f.user_id = auth.uid() and f.friend_id = p.id) or (f.user_id = p.id and f.friend_id = auth.uid()))
+  order by s.n desc, p.created_at desc
+  limit least(greatest(coalesce(p_limit, 10), 1), 30);
+$$;
+grant execute on function public.ax_friend_state(uuid, uuid) to authenticated;

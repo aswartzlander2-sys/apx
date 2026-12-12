@@ -49,6 +49,7 @@ func startServer(in *Install) error {
 		return nil
 	}
 	ensureLowPorts(in)
+	ensureAutoCert(in)
 	if serviceCmd(in.Service, "start") != nil {
 		if err := runService(in.Service, "start"); err != nil {
 			return err

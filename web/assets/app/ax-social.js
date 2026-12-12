@@ -1,7 +1,6 @@
 /* Antiplex social: Feed, Explore, Saved, profiles (public / private), posts with likes, comments,
    saves and shares, 24-hour stories, notifications and requests — plus Snaps (camera, disappearing
-   snaps, streaks). Following is one-way (private
-   accounts approve followers); friends is the two-way chat friendship. */
+   blinks, streaks). One relationship: friends (a friend request, accepted). */
 (function () {
   const esc = NX.esc, $ = NX.$, P = () => NX.people;
   const db = () => window.db;
@@ -16,7 +15,7 @@
   async function rpc(fn, args = {}) { const { data, error } = await db().rpc(fn, args); if (error) throw new Error(error.message); return data; }
   const av = (p, size = 40) => P().avatar(p || {}, size, { halo: false, deco: false });
   const nameOf = (p) => p?.display_name || p?.username || 'someone';
-  const VIS = { public: ['fa-earth-americas', 'Everyone'], followers: ['fa-user-group', 'Followers'], friends: ['fa-user-check', 'Friends'], only_me: ['fa-lock', 'Only me'] };
+  const VIS = { public: ['fa-earth-americas', 'Everyone'], followers: ['fa-user-group', 'Friends'], friends: ['fa-user-check', 'Friends'], only_me: ['fa-lock', 'Only me'] };
   // escape, then link @mentions and #tags
   const rich = (s) => esc(s || '').replace(/(^|[\s(])@([A-Za-z0-9_.]{2,32})/g, '$1<a href="#/u/$2" class="ax-at">@$2</a>').replace(/(^|\s)#([\p{L}\p{N}_]{1,50})/gu, '$1<span class="ax-tag">#$2</span>');
   const isVideo = (m) => /^video\//.test(m?.mime_type || '');
@@ -181,7 +180,7 @@
           { label: 'Edit caption', icon: 'fa-pen', hidden: !mine, onClick: async () => { const v = await NX.prompt({ title: 'Edit caption', value: p.caption || '', multiline: true, max: 2200, allowEmpty: true }); if (v === null) return; const { error } = await db().from('posts').update({ caption: v || null, edited_at: new Date().toISOString() }).eq('id', id); error ? NX.fail(error) : refresh(a); } },
           { label: p.comments_off ? 'Turn comments on' : 'Turn comments off', icon: 'fa-comment-slash', hidden: !mine, onClick: async () => { await db().from('posts').update({ comments_off: !p.comments_off }).eq('id', id); refresh(a); } },
           { label: p.hide_likes ? 'Show like count' : 'Hide like count', icon: 'fa-heart-crack', hidden: !mine, onClick: async () => { await db().from('posts').update({ hide_likes: !p.hide_likes }).eq('id', id); refresh(a); } },
-          { label: 'Unfollow @' + p.author.username, icon: 'fa-user-minus', hidden: mine, onClick: async () => { await rpc('unfollow_user', { p_user: p.author_id }).catch(NX.fail); NX.toast('Unfollowed'); reload?.(); } },
+
           { sep: true, hidden: !mine },
           { label: 'Delete post', icon: 'fa-trash', danger: true, hidden: !mine, onClick: async () => { if (!(await NX.confirm({ title: 'Delete this post?', body: 'It’s gone for everyone, with its likes and comments.', danger: true }))) return; const { error } = await db().from('posts').delete().eq('id', id); if (error) return NX.fail(error); c.remove(); NX.toast('Deleted'); if (location.hash.includes('/p/')) NX.go('feed'); } },
         ]);
@@ -195,7 +194,7 @@
   async function share(id) {
     const v = await NX.prompt({ title: 'Share to your profile', label: 'Say something (optional)', multiline: true, max: 2200, allowEmpty: true, ok: 'Share' });
     if (v === null) return;
-    try { await rpc('create_post', { p_caption: v, p_visibility: ME().is_private ? 'followers' : 'public', p_media: [], p_shared: id }); NX.toast('Shared to your profile', { icon: 'fa-retweet' }); } catch (e) { NX.fail(e); }
+    try { await rpc('create_post', { p_caption: v, p_visibility: ME().is_private ? 'friends' : 'public', p_media: [], p_shared: id }); NX.toast('Shared to your profile', { icon: 'fa-retweet' }); } catch (e) { NX.fail(e); }
   }
 
   /* ---------------- composer ---------------- */
@@ -203,7 +202,7 @@
     const files = [];
     const body = NX.h(`<div class="ax-compose">
       <div class="ax-compose-who">${av(ME(), 40)}<div><b>${esc(nameOf(ME()))}</b>
-        <select class="input ax-vis">${ME().is_private ? '' : '<option value="public">🌎 Everyone</option>'}<option value="followers">👥 Followers</option><option value="friends">🤝 Friends</option><option value="only_me">🔒 Only me</option></select></div></div>
+        <select class="input ax-vis">${ME().is_private ? '' : '<option value="public">🌎 Everyone</option>'}<option value="friends">🤝 Friends</option><option value="only_me">🔒 Only me</option></select></div></div>
       <textarea class="input ax-cap-in" rows="4" maxlength="2200" placeholder="What’s on your mind? @mention people, #tag things"></textarea>
       <div class="ax-thumbs"></div>
       <div class="ax-compose-row">
@@ -214,7 +213,7 @@
       <label class="ax-check"><input type="checkbox" class="ax-hlikes"> Hide the like count</label>
       <div class="ax-prog hidden"><div></div></div>
       <p class="err"></p></div>`);
-    if (ME().is_private) body.querySelector('.ax-vis').insertAdjacentHTML('afterend', '<small class="faint" style="display:block;margin-top:4px">Your account is private, so posts go to your approved followers at most.</small>');
+    if (ME().is_private) body.querySelector('.ax-vis').insertAdjacentHTML('afterend', '<small class="faint" style="display:block;margin-top:4px">Your account is private, so posts go to your friends at most.</small>');
     const paint = () => {
       body.querySelector('.ax-thumbs').innerHTML = files.map((f, i) => `<div class="ax-thumb">${f.type.startsWith('video/') ? `<video src="${f._u}" muted></video>` : `<img src="${f._u}" alt="">`}<button type="button" data-rm="${i}" aria-label="Remove"><i class="fa-solid fa-xmark"></i></button></div>`).join('');
     };
@@ -268,7 +267,7 @@
     try {
       NX.toast('Uploading your story…', { icon: 'fa-cloud-arrow-up' });
       const up = await upload(file, 'story');
-      const { error } = await db().from('stories').insert({ url: up.url, key: up.key, mime_type: up.mime_type, caption: cap || null, audience: 'followers' });
+      const { error } = await db().from('stories').insert({ url: up.url, key: up.key, mime_type: up.mime_type, caption: cap || null, audience: 'friends' });
       if (error) throw new Error(error.message);
       NX.toast('Added to your story — it disappears in 24 hours', { icon: 'fa-circle-play' });
       after?.();
@@ -332,25 +331,33 @@
   }
 
   /* ---------------- people lists ---------------- */
+  const FRIEND_BTN = { friends: ['Friends', 'btn-quiet'], sent: ['Request sent', 'btn-quiet'], received: ['Accept', 'btn-primary'] };
   const personRow = (x, { btn = true } = {}) => {
-    const f = x.you_follow;
-    return `<div class="ax-person"><a href="#/u/${esc(x.username)}">${av(x, 40)}<span><b>${esc(nameOf(x))}${x.is_private ? ' <i class="fa-solid fa-lock faint" title="Private account"></i>' : ''}</b><small>@${esc(x.username)}${x.mutuals ? ` · ${x.mutuals} mutual` : ''}${x.followers != null ? ` · ${n(x.followers)} followers` : ''}</small></span></a>
-      ${btn && x.id !== ME().id ? `<button class="btn btn-sm ${f ? 'btn-quiet' : 'btn-primary'}" data-follow="${esc(x.id)}" data-state="${esc(f || '')}" data-private="${x.is_private ? 1 : ''}">${f === 'accepted' ? 'Following' : f === 'pending' ? 'Requested' : 'Follow'}</button>` : ''}</div>`;
+    const st = x.friend || (x.friend_of_you ? 'friends' : '');
+    const [label, cls] = FRIEND_BTN[st] || ['Add friend', 'btn-primary'];
+    return `<div class="ax-person"><a href="#/u/${esc(x.username)}">${av(x, 40)}<span><b>${esc(nameOf(x))}${x.is_private ? ' <i class="fa-solid fa-lock faint" title="Private account"></i>' : ''}</b><small>@${esc(x.username)}${x.mutuals ? ` · ${x.mutuals} mutual friend${x.mutuals === 1 ? '' : 's'}` : ''}${x.friends != null ? ` · ${n(x.friends)} friend${x.friends === 1 ? '' : 's'}` : ''}</small></span></a>
+      ${btn && x.id !== ME().id ? `<button class="btn btn-sm ${cls}" data-follow="${esc(x.id)}" data-state="${esc(st)}" data-user="${esc(x.username)}">${label}</button>` : ''}</div>`;
   };
   async function followBtn(b) {
     const id = b.dataset.follow, st = b.dataset.state;
+    if (st === 'friends') return NX.go('u/' + b.dataset.user);
     b.disabled = true;
     try {
-      if (st) { await rpc('unfollow_user', { p_user: id }); b.dataset.state = ''; b.textContent = 'Follow'; b.className = 'btn btn-sm btn-primary'; }
-      else { const s = await rpc('follow_user', { p_user: id }); b.dataset.state = s; b.textContent = s === 'pending' ? 'Requested' : 'Following'; b.className = 'btn btn-sm btn-quiet'; }
+      let next = '';
+      if (st === 'sent') { await rpc('remove_friend', { p_other: id }); next = ''; }
+      else if (st === 'received') { await rpc('accept_friend_request', { p_from: id }); next = 'friends'; NX.toast('You’re friends now'); }
+      else { next = await rpc('follow_user', { p_user: id }) === 'friends' ? 'friends' : 'sent'; if (next === 'sent') NX.toast('Friend request sent'); }
+      const [label, cls] = FRIEND_BTN[next] || ['Add friend', 'btn-primary'];
+      b.dataset.state = next; b.textContent = label; b.className = 'btn btn-sm ' + cls;
+      NX.data.refreshFriends?.(); refreshCounts();
     } catch (e) { NX.fail(e); }
     b.disabled = false;
   }
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-follow]'); if (b) { e.preventDefault(); followBtn(b); } });
-  async function followListModal(user, kind) {
+  async function followListModal(user) {
     try {
-      const list = await rpc('follow_list', { p_user: user.id, p_kind: kind });
-      NX.modal({ title: kind === 'followers' ? 'Followers' : 'Following', body: list.length ? `<div class="ax-people">${list.map((x) => personRow(x)).join('')}</div>` : '<p class="faint">No one yet.</p>' });
+      const list = await rpc('friend_list', { p_user: user.id });
+      NX.modal({ title: 'Friends', body: list.length ? `<div class="ax-people">${list.map((x) => personRow(x)).join('')}</div>` : '<p class="faint">No friends yet.</p>' });
     } catch (e) { NX.fail(e); }
   }
 
@@ -492,30 +499,28 @@
     try { p = await rpc('profile_view', { p_username: username }); } catch (e) { host.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
     if (!p) { host.innerHTML = '<div class="empty ax-empty"><div class="ico"><i class="fa-solid fa-user-slash"></i></div><h3>No one has that username</h3></div>'; return; }
     const r = p.relation || {}, me = r.me;
-    const followLabel = r.following === 'accepted' ? 'Following' : r.following === 'pending' ? 'Requested' : (r.follows_me === 'accepted' ? 'Follow back' : 'Follow');
-    // one relationship: following someone asks them to be friends
+    // friends only: one button
     const relLabel = r.friend === 'friends' ? '<i class="fa-solid fa-user-check"></i> Friends'
-      : r.friend === 'received' || r.follows_me === 'pending' ? '<i class="fa-solid fa-user-plus"></i> Accept request'
-      : r.following === 'pending' ? 'Requested'
-      : r.following === 'accepted' ? 'Following' : (r.follows_me === 'accepted' ? 'Follow back' : '<i class="fa-solid fa-user-plus"></i> Follow');
+      : r.friend === 'received' ? '<i class="fa-solid fa-user-plus"></i> Accept friend request'
+      : r.friend === 'sent' ? 'Friend request sent' : '<i class="fa-solid fa-user-plus"></i> Add friend';
     host.innerHTML = `<div class="ax-prof">
       <div class="ax-banner"${p.banner_url ? ` style="background-image:url('${esc(p.banner_url)}')"` : ''}></div>
       <div class="ax-prof-top">${av(p, 112)}
         <div class="ax-prof-main">
           <div class="ax-prof-name"><h2>${esc(nameOf(p))}</h2>${p.is_private ? '<span class="ax-pill"><i class="fa-solid fa-lock"></i> Private</span>' : ''}${p.platform_role ? `<span class="ax-pill">${esc(p.platform_role)}</span>` : ''}</div>
-          <div class="faint">@${esc(p.username)}${p.pronouns ? ' · ' + esc(p.pronouns) : ''}${r.follows_me === 'accepted' && !me ? ' · <span class="ax-pill sm">Follows you</span>' : ''}</div>
-          <div class="ax-stats"><span><b>${n(p.posts)}</b> posts</span><button data-list="followers"${p.can_view ? '' : ' disabled'}><b>${n(p.followers)}</b> followers</button><button data-list="following"${p.can_view ? '' : ' disabled'}><b>${n(p.following)}</b> following</button></div>
+          <div class="faint">@${esc(p.username)}${p.pronouns ? ' · ' + esc(p.pronouns) : ''}${r.friend === 'received' && !me ? ' · <span class="ax-pill sm">Wants to be friends</span>' : ''}</div>
+          <div class="ax-stats"><span><b>${n(p.posts)}</b> posts</span><button data-list="friends"${p.can_view ? '' : ' disabled'}><b>${n(p.friends ?? 0)}</b> friend${p.friends === 1 ? '' : 's'}</button></div>
           ${p.bio ? `<div class="ax-bio">${rich(p.bio)}</div>` : ''}
           ${p.website ? `<a class="ax-web" href="${esc(/^https?:\/\//.test(p.website) ? p.website : 'https://' + p.website)}" target="_blank" rel="noopener noreferrer nofollow"><i class="fa-solid fa-link"></i> ${esc(p.website.replace(/^https?:\/\//, ''))}</a>` : ''}
-          ${!me && r.mutuals ? `<div class="faint ax-mut">${r.mutuals} mutual follower${r.mutuals === 1 ? '' : 's'}</div>` : ''}
+          
           <div class="ax-prof-btns">${me
             ? `<button class="btn btn-quiet btn-sm" data-pa="edit"><i class="fa-solid fa-pen"></i> Edit profile</button><button class="btn btn-quiet btn-sm" data-pa="privacy"><i class="fa-solid fa-${p.is_private ? 'lock' : 'earth-americas'}"></i> ${p.is_private ? 'Private account' : 'Public account'}</button><button class="btn btn-quiet btn-sm" data-pa="story"><i class="fa-solid fa-circle-plus"></i> Add to story</button>`
             : r.blocked ? '<button class="btn btn-quiet btn-sm" data-pa="unblock">Unblock</button>'
-              : `<button class="btn btn-sm ${r.friend === 'friends' || r.following ? 'btn-quiet' : 'btn-primary'}" data-pa="${r.friend === 'received' ? 'accept' : 'follow'}">${relLabel}</button>
+              : `<button class="btn btn-sm ${r.friend ? 'btn-quiet' : 'btn-primary'}" data-pa="${r.friend === 'received' ? 'accept' : 'follow'}">${relLabel}</button>
                  ${r.friend === 'friends' ? '<button class="btn btn-quiet btn-sm" data-pa="msg"><i class="fa-solid fa-comment"></i> Message</button>' : ''}
                  <button class="icon-btn" data-pa="more" aria-label="More"><i class="fa-solid fa-ellipsis"></i></button>`}</div>
         </div></div>
-      ${!p.can_view ? `<div class="empty ax-empty"><div class="ico"><i class="fa-solid fa-lock"></i></div><h3>This account is private</h3><p>${r.following === 'pending' ? 'Your follow request is waiting for approval.' : 'Follow this account to see their photos, videos and stories.'}</p></div>`
+      ${!p.can_view ? `<div class="empty ax-empty"><div class="ico"><i class="fa-solid fa-lock"></i></div><h3>This account is private</h3><p>${r.friend === 'sent' ? 'Your friend request is waiting for an answer.' : 'Add them as a friend to see their photos, videos and stories.'}</p></div>`
         : `<div class="ax-tabs"><button class="on" data-tab="user_posts"><i class="fa-solid fa-table-cells"></i> Posts</button>${me ? '<button data-tab="saved_feed"><i class="fa-solid fa-bookmark"></i> Saved</button><button data-tab="archive"><i class="fa-solid fa-clock-rotate-left"></i> Story archive</button>' : ''}</div><div class="ax-grid"></div><div class="ax-end"></div>`}
     </div>`;
     const loadTab = async (fn) => {
@@ -542,21 +547,17 @@
     host.onclick = async (e) => {
       const tab = e.target.closest('[data-tab]');
       if (tab) { host.querySelectorAll('[data-tab]').forEach((t) => t.classList.toggle('on', t === tab)); return loadTab(tab.dataset.tab); }
-      const l = e.target.closest('[data-list]'); if (l && !l.disabled) return followListModal(p, l.dataset.list);
+      const l = e.target.closest('[data-list]'); if (l && !l.disabled) return followListModal(p);
       const b = e.target.closest('[data-pa]'); if (!b) return;
       const act = b.dataset.pa;
       try {
-        if (act === 'accept') { await rpc('accept_follow', { p_from: p.id }); NX.toast(`You and @${p.username} are friends now`); NX.data.refreshFriends?.(); }
+        if (act === 'accept') { await rpc('accept_friend_request', { p_from: p.id }); NX.toast(`You and @${p.username} are friends now`); NX.data.refreshFriends?.(); }
         if (act === 'follow') {
-          const on = r.friend === 'friends' || r.following;
-          if (on) {
-            const what = r.friend === 'friends' ? 'Unfriend' : r.following === 'pending' ? 'Cancel request' : 'Unfollow';
-            if (!(await NX.confirm({ title: `${what} @${p.username}?`, body: r.friend === 'friends' ? 'You stop following each other and can’t message or send blinks until you’re friends again.' : p.is_private ? 'Their account is private: you’d have to ask again to see their posts.' : '', ok: what, danger: r.friend === 'friends' }))) return;
-            await rpc('unfollow_user', { p_user: p.id });
-          } else {
-            const st = await rpc('follow_user', { p_user: p.id });
-            NX.toast(st === 'friends' ? `You and @${p.username} are friends now` : st === 'pending' ? 'Request sent' : `Following @${p.username} — they can follow back to be friends`);
-          }
+          if (r.friend === 'friends') {
+            if (!(await NX.confirm({ title: `Unfriend @${p.username}?`, body: 'You won’t see each other’s friends-only posts, and you can’t message or send blinks until you’re friends again.', ok: 'Unfriend', danger: true }))) return;
+            await rpc('remove_friend', { p_other: p.id });
+          } else if (r.friend === 'sent') await rpc('remove_friend', { p_other: p.id });
+          else { const st = await rpc('follow_user', { p_user: p.id }); NX.toast(st === 'friends' ? `You and @${p.username} are friends now` : 'Friend request sent'); }
           NX.data.refreshFriends?.();
         }
         if (act === 'msg') { const id = await rpc('open_dm', { p_other: p.id }); await NX.data.loadInbox?.().catch(() => {}); return NX.go('dm/' + id); }
@@ -565,14 +566,13 @@
         if (act === 'story') return addStory(again);
         if (act === 'privacy') {
           const to = !p.is_private;
-          if (!(await NX.confirm({ title: to ? 'Make your account private?' : 'Make your account public?', body: to ? 'Only people you approve will see your posts, stories, followers and following. People who already follow you stay.' : 'Anyone signed in can see your posts. Everyone waiting on a follow request is approved.', ok: to ? 'Go private' : 'Go public' }))) return;
+          if (!(await NX.confirm({ title: to ? 'Make your account private?' : 'Make your account public?', body: to ? 'Only your friends will see your posts, stories and friends list.' : 'Anyone signed in can see your public posts. Friend requests still need your answer.', ok: to ? 'Go private' : 'Go public' }))) return;
           await rpc('set_account_private', { p_private: to }); ME().is_private = to;
           NX.toast(to ? 'Your account is private' : 'Your account is public');
         }
         if (act === 'more') {
           return NX.menu(b, [
             { label: 'Copy profile link', icon: 'fa-link', onClick: () => NX.copy(location.origin + location.pathname + '#/u/' + p.username) },
-            { label: 'Remove as follower', icon: 'fa-user-xmark', hidden: r.follows_me !== 'accepted', onClick: async () => { await rpc('remove_follower', { p_from: p.id }).catch(NX.fail); again(); } },
             { sep: true },
             { label: `Block @${p.username}`, icon: 'fa-ban', danger: true, onClick: async () => { if (!(await NX.confirm({ title: `Block @${p.username}?`, body: 'They won’t see your posts or stories, can’t message you, and you both stop following each other.', ok: 'Block', danger: true }))) return; const { error } = await db().from('blocked_users').insert({ user_id: ME().id, blocked_id: p.id }); if (error) NX.fail(error); again(); } },
           ]);
@@ -584,15 +584,15 @@
 
   async function notesPage() {
     main.innerHTML = pageHead('Notifications', 'fa-heart', '<button class="btn btn-quiet btn-sm" data-readall>Mark all read</button>') + '<div class="ax-scroll"><div class="ax-col"><div class="ax-reqs"></div><div class="ax-notes"></div></div></div>';
-    const TXT = { follow: 'started following you.', follow_request: 'asked to follow you.', follow_accepted: 'accepted your follow request.', like: 'liked your post.', comment: 'commented:', comment_like: 'liked your comment.', mention: 'mentioned you:', snap: 'sent you a blink.', story_reply: 'replied to your story.', share: 'shared your post.', friend_request: 'sent you a friend request.', friend_accepted: 'accepted your friend request.' };
+    const TXT = { follow: 'added you.', follow_request: 'sent you a friend request.', follow_accepted: 'accepted your friend request.', like: 'liked your post.', comment: 'commented:', comment_like: 'liked your comment.', mention: 'mentioned you:', snap: 'sent you a blink.', story_reply: 'replied to your story.', share: 'shared your post.', friend_request: 'sent you a friend request.', friend_accepted: 'accepted your friend request.' };
     const [list, reqs] = await Promise.all([rpc('notifications_list', { p_limit: 80 }).catch(() => []), rpc('follow_requests').catch(() => [])]);
-    if (reqs.length) main.querySelector('.ax-reqs').innerHTML = `<a class="ax-reqlink" href="#/requests"><span class="ax-stack">${reqs.slice(0, 2).map((x) => av(x, 32)).join('')}</span><span><b>Follow requests</b><small>${esc(reqs[0].username)}${reqs.length > 1 ? ` + ${reqs.length - 1} more` : ''}</small></span><em>${reqs.length}</em></a>`;
+    if (reqs.length) main.querySelector('.ax-reqs').innerHTML = `<a class="ax-reqlink" href="#/requests"><span class="ax-stack">${reqs.slice(0, 2).map((x) => av(x, 32)).join('')}</span><span><b>Friend requests</b><small>${esc(reqs[0].username)}${reqs.length > 1 ? ` + ${reqs.length - 1} more` : ''}</small></span><em>${reqs.length}</em></a>`;
     const groups = { Today: [], 'This week': [], Earlier: [] };
     list.forEach((x) => { const age = Date.now() - new Date(x.created_at); (age < 86400e3 ? groups.Today : age < 7 * 86400e3 ? groups['This week'] : groups.Earlier).push(x); });
     main.querySelector('.ax-notes').innerHTML = !list.length ? '<div class="empty ax-empty"><div class="ico"><i class="fa-regular fa-heart"></i></div><h3>Nothing yet</h3><p>Likes, comments, follows and mentions show up here.</p></div>'
       : Object.entries(groups).filter(([, v]) => v.length).map(([k, v]) => `<h4 class="ax-h4">${k}</h4>${v.map((x) => `<div class="ax-note${x.read_at ? '' : ' unread'}" data-note-go="${esc(x.post_id ? 'p/' + x.post_id : x.kind === 'snap' ? 'blinks' : x.kind === 'follow_request' ? 'requests' : x.kind.startsWith('friend') ? 'home/pending' : 'u/' + (x.actor?.username || ''))}">
           ${av(x.actor, 40)}<div class="ax-note-txt"><a href="#/u/${esc(x.actor?.username || '')}"><b>${esc(x.actor?.username || 'someone')}</b></a> ${TXT[x.kind] || x.kind}${x.text && (x.kind === 'comment' || x.kind === 'mention') ? ` <span class="ax-q">${esc(x.text)}</span>` : ''} <small>${ago(x.created_at)}</small></div>
-          ${x.thumb ? `<img class="ax-note-th" src="${esc(x.thumb)}" alt="">` : (x.kind === 'follow' || x.kind === 'follow_accepted') && x.actor ? `<button class="btn btn-sm ${x.you_follow ? 'btn-quiet' : 'btn-primary'}" data-follow="${esc(x.actor.id)}" data-state="${esc(x.you_follow || '')}">${x.you_follow === 'accepted' ? 'Following' : x.you_follow === 'pending' ? 'Requested' : 'Follow back'}</button>` : ''}</div>`).join('')}`).join('');
+          ${x.thumb ? `<img class="ax-note-th" src="${esc(x.thumb)}" alt="">` : ''}</div>`).join('')}`).join('');
     main.querySelector('.ax-notes').onclick = (e) => { if (e.target.closest('a,button')) return; const r = e.target.closest('[data-note-go]'); if (r) NX.go(r.dataset.noteGo); };
     main.querySelector('[data-readall]').onclick = async () => { await rpc('notifications_read').catch(() => {}); refreshCounts(); notesPage(); };
     setTimeout(() => rpc('notifications_read').then(refreshCounts).catch(() => {}), 1500);
@@ -606,16 +606,16 @@
       const sent = (await db().from('friendships').select('friend_id').eq('user_id', ME().id).eq('status', 'pending')).data || [];
       const sids = sent.map((x) => x.friend_id);
       const sp = sids.length ? (await db().from('profiles').select('id,username,display_name,avatar_url,accent_color').in('id', sids)).data || [] : [];
-      host.innerHTML = `<p class="faint ax-explain">Following someone asks them to be friends. When they accept (or follow you back) you’re friends: you see each other’s posts and stories — even on private accounts — and can message and send blinks.</p>
-        <h4 class="ax-h4">Requests to you</h4>${list.length ? list.map((x) => `<div class="ax-person"><a href="#/u/${esc(x.username)}">${av(x, 40)}<span><b>${esc(nameOf(x))}</b><small>@${esc(x.username)} · ${ago(x.requested_at)}</small></span></a><button class="btn btn-sm btn-primary" data-acc="${esc(x.id)}">Accept</button><button class="btn btn-sm btn-quiet" data-dec="${esc(x.id)}">Delete</button></div>`).join('') : '<p class="faint">No one is waiting.</p>'}
-        <h4 class="ax-h4">Waiting on them</h4>${sp.length ? sp.map((x) => `<div class="ax-person"><a href="#/u/${esc(x.username)}">${av(x, 40)}<span><b>${esc(nameOf(x))}</b><small>@${esc(x.username)}</small></span></a><button class="btn btn-sm btn-quiet" data-cancel="${esc(x.id)}">Cancel</button></div>`).join('') : '<p class="faint">No requests sent.</p>'}`;
+      host.innerHTML = `<p class="faint ax-explain">Friends see each other’s posts and stories — even on private accounts — and can message and send blinks.</p>
+        <h4 class="ax-h4">Friend requests</h4>${list.length ? list.map((x) => `<div class="ax-person"><a href="#/u/${esc(x.username)}">${av(x, 40)}<span><b>${esc(nameOf(x))}</b><small>@${esc(x.username)} · ${ago(x.requested_at)}</small></span></a><button class="btn btn-sm btn-primary" data-acc="${esc(x.id)}">Accept</button><button class="btn btn-sm btn-quiet" data-dec="${esc(x.id)}">Delete</button></div>`).join('') : '<p class="faint">No one is waiting.</p>'}
+        <h4 class="ax-h4">Requests you sent</h4>${sp.length ? sp.map((x) => `<div class="ax-person"><a href="#/u/${esc(x.username)}">${av(x, 40)}<span><b>${esc(nameOf(x))}</b><small>@${esc(x.username)}</small></span></a><button class="btn btn-sm btn-quiet" data-cancel="${esc(x.id)}">Cancel</button></div>`).join('') : '<p class="faint">No requests sent.</p>'}`;
     };
     host.onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;
       try {
-        if (b.dataset.acc) { await rpc('accept_follow', { p_from: b.dataset.acc }); NX.toast('You’re friends now'); }
-        if (b.dataset.dec) await rpc('remove_follower', { p_from: b.dataset.dec });
-        if (b.dataset.cancel) await rpc('unfollow_user', { p_user: b.dataset.cancel });
+        if (b.dataset.acc) { await rpc('accept_friend_request', { p_from: b.dataset.acc }); NX.toast('You’re friends now'); }
+        if (b.dataset.dec) await rpc('remove_friend', { p_other: b.dataset.dec });
+        if (b.dataset.cancel) await rpc('remove_friend', { p_other: b.dataset.cancel });
         NX.data.refreshFriends?.();
       } catch (err) { NX.fail(err); }
       refreshCounts(); paint();
@@ -670,11 +670,11 @@
     const paintSide = async (keepScroll) => {
       const comments = await rpc('post_comments_list', { p_post: id }).catch(() => []);
       const prof = p.author_id === ME().id ? null : await rpc('profile_view', { p_username: p.author.username }).catch(() => null);
-      const following = prof?.relation?.following;
+      const following = prof?.relation?.friend;
       const top = side.querySelector('.ax-pm-scroll')?.scrollTop || 0;
       const date = new Date(p.created_at).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' });
       side.innerHTML = `<header class="ax-pm-head"><a href="#/u/${esc(p.author.username)}" data-close>${av(p.author, 36)}</a><a href="#/u/${esc(p.author.username)}" data-close><b>${esc(p.author.username)}</b></a>
-          ${prof && !following ? `<span class="ax-dot">•</span><button class="ax-pm-follow" data-pm="follow">${prof.is_private ? 'Request' : 'Follow'}</button>` : prof && following === 'pending' ? '<span class="ax-dot">•</span><span class="faint">Requested</span>' : ''}
+          ${prof && !following ? '<span class="ax-dot">•</span><button class="ax-pm-follow" data-pm="follow">Add friend</button>' : prof && following === 'sent' ? '<span class="ax-dot">•</span><span class="faint">Request sent</span>' : ''}
           <span class="grow"></span><button class="icon-btn" data-pm="more" aria-label="More"><i class="fa-solid fa-ellipsis"></i></button></header>
         <div class="ax-pm-scroll">
           ${p.caption && (p.media?.length || p.shared) ? `<div class="ax-c">${av(p.author, 32)}<div class="ax-c-body"><div><a href="#/u/${esc(p.author.username)}" data-close><b>${esc(p.author.username)}</b></a> ${rich(p.caption)}</div><small>${ago(p.created_at)}${p.edited_at ? ' · edited' : ''}${p.location ? ' · ' + esc(p.location) : ''}</small></div></div>` : ''}
@@ -732,7 +732,7 @@
       if (a === 'comment') return side.querySelector('.ax-pm-cin input')?.focus();
       if (a === 'share') return share(id);
       if (a === 'send') return sendToFriends(id);
-      if (a === 'follow') { try { const st = await rpc('follow_user', { p_user: p.author_id }); NX.toast(st === 'pending' ? 'Follow request sent' : `Following @${p.author.username}`); } catch (err) { NX.fail(err); } return paintSide(true); }
+      if (a === 'follow') { try { const st = await rpc('follow_user', { p_user: p.author_id }); NX.toast(st === 'friends' ? `You and @${p.author.username} are friends now` : 'Friend request sent'); } catch (err) { NX.fail(err); } return paintSide(true); }
       if (a === 'creply') { const cm = b.closest('[data-comment]'); replyTo = cm.dataset.comment; const i = side.querySelector('.ax-pm-cin input'); if (i) { i.value = '@' + cm.querySelector('b').textContent + ' '; i.focus(); i.dispatchEvent(new Event('input')); } return; }
       if (a === 'clike') { try { await rpc('toggle_comment_like', { p_comment: b.closest('[data-comment]').dataset.comment }); } catch (err) { NX.fail(err); } return paintSide(true); }
       if (a === 'cdel') { if (!(await NX.confirm({ title: 'Delete comment?', danger: true }))) return; await db().from('post_comments').delete().eq('id', b.closest('[data-comment]').dataset.comment); return refresh(); }
@@ -743,7 +743,7 @@
           { label: 'Copy link', icon: 'fa-link', onClick: () => NX.copy(location.origin + location.pathname + '#/p/' + id) },
           { label: 'Send to friends', icon: 'fa-paper-plane', onClick: () => sendToFriends(id) },
           { label: 'Edit caption', icon: 'fa-pen', hidden: !mine, onClick: async () => { const v = await NX.prompt({ title: 'Edit caption', value: p.caption || '', multiline: true, max: 2200, allowEmpty: true }); if (v === null) return; await db().from('posts').update({ caption: v || null, edited_at: new Date().toISOString() }).eq('id', id); refresh(); } },
-          { label: 'Unfollow @' + p.author.username, icon: 'fa-user-minus', hidden: mine, onClick: async () => { await rpc('unfollow_user', { p_user: p.author_id }).catch(NX.fail); paintSide(true); } },
+          
           { sep: true, hidden: !mine },
           { label: 'Delete post', icon: 'fa-trash', danger: true, hidden: !mine, onClick: async () => { if (!(await NX.confirm({ title: 'Delete this post?', danger: true }))) return; await db().from('posts').delete().eq('id', id); close(); NX.toast('Deleted'); if (page) render(location.hash.replace(/^#\/?/, '').split('/')); } },
         ]);
@@ -772,7 +772,7 @@
         <button class="ax-composer" data-compose>${av(ME(), 40)}<span>What’s on your mind, ${esc(nameOf(ME()).split(' ')[0])}?</span><i class="fa-solid fa-images"></i><i class="fa-solid fa-camera" data-hcam title="Blinks"></i></button>
         <div class="ax-hometabs" role="tablist">
           <button data-ht="foryou"${homeTab === 'foryou' ? ' class="on"' : ''}><i class="fa-solid fa-fire"></i> For you</button>
-          <button data-ht="following"${homeTab === 'following' ? ' class="on"' : ''}><i class="fa-solid fa-user-group"></i> Following</button>
+          <button data-ht="following"${homeTab === 'following' ? ' class="on"' : ''}><i class="fa-solid fa-user-group"></i> Friends</button>
           <button data-ht="explore"${homeTab === 'explore' ? ' class="on"' : ''}><i class="fa-solid fa-compass"></i> Explore</button>
         </div>
         <div class="ax-list"></div><div class="ax-end"></div>
@@ -781,7 +781,7 @@
         <section class="ax-hcard" data-hc="dms"><header><h3><i class="fa-solid fa-paper-plane"></i> Messages</h3><span class="grow"></span><button class="icon-btn" data-h="newdm" title="New chat or group chat"><i class="fa-solid fa-pen-to-square"></i></button></header><div class="ax-hbody"></div></section>
         <section class="ax-hcard" data-hc="snaps"><header><h3><i class="fa-solid fa-ghost"></i> Blinks</h3><span class="grow"></span><button class="icon-btn" data-h="cam" title="Open the camera"><i class="fa-solid fa-camera"></i></button></header><div class="ax-hbody"></div></section>
         <section class="ax-hcard" data-hc="servers"><header><h3><i class="fa-solid fa-server"></i> Servers</h3><span class="grow"></span><button class="icon-btn" data-h="addsrv" title="Create or join a server"><i class="fa-solid fa-plus"></i></button></header><div class="ax-hbody"></div></section>
-        <section class="ax-hcard" data-hc="people"><header><h3><i class="fa-solid fa-user-plus"></i> People to follow</h3></header><div class="ax-hbody"></div></section>
+        <section class="ax-hcard" data-hc="people"><header><h3><i class="fa-solid fa-user-plus"></i> People you may know</h3></header><div class="ax-hbody"></div></section>
       </aside></div>`;
     storyTray(host.querySelector('.ax-tray-host'));
     const list = host.querySelector('.ax-list');
@@ -789,7 +789,7 @@
     const loadTab = () => {
       list.innerHTML = '';
       const old = host.querySelector('.ax-end'), end = old.cloneNode(); old.replaceWith(end);
-      const empty = `<div class="empty ax-empty"><div class="ico"><i class="fa-solid fa-seedling"></i></div><h3>Nothing here yet</h3><p>Follow people and share your first post — it all shows up here.</p></div>`;
+      const empty = `<div class="empty ax-empty"><div class="ico"><i class="fa-solid fa-seedling"></i></div><h3>Nothing here yet</h3><p>Add friends and share your first post — it all shows up here.</p></div>`;
       if (homeTab === 'following') return pager(list, end, 'feed', {}, empty);
       if (homeTab === 'explore') return pager(list, end, 'explore', {}, empty);
       return offsetPager(list, end, 'for_you', empty);
@@ -853,13 +853,13 @@
     card('snaps').innerHTML = people.length ? `<div class="ax-snapstrip">${people.map((f) => {
       const x = by.get(f.id), nNew = x?.unopened?.length || 0;
       return `<button class="ax-snapf${nNew ? ' new' : ''}" data-snapto="${esc(f.id)}"${nNew ? ` data-open="${esc(x.unopened[0].id)}"` : ''} title="${nNew ? 'Open blink from ' : 'Blink '}${esc(nameOf(f))}">${av(f, 46)}<small>${esc(f.username)}</small>${x?.streak ? `<em>🔥${x.streak}</em>` : ''}</button>`;
-    }).join('')}</div>` : '<p class="faint">Blinks go to friends. Follow people — when they follow back you’re friends.</p>';
+    }).join('')}</div>` : '<p class="faint">Blinks go to friends. Add some friends to get started.</p>';
     // servers, Discord-style
     const servers = NX.data.ready ? NX.data.servers : [];
     card('servers').innerHTML = servers.length ? `<div class="ax-srvs">${servers.slice(0, 12).map((sv) => `<a class="ax-srv${sv.unread ? ' unread' : ''}" href="#/s/${esc(sv.id)}" data-go="s/${esc(sv.id)}" title="${esc(sv.name)}">${sv.icon_url ? `<img src="${esc(sv.icon_url)}" alt="">` : `<span>${esc(String(sv.name).split(/\s+/).map((w) => [...w][0] || '').join('').slice(0, 3).toUpperCase())}</span>`}</a>`).join('')}</div>`
       : '<p class="faint">Servers are group spaces with channels, voice and video. Create one or join with an invite.</p>';
     const sugg = await rpc('suggested_people', { p_limit: 5 }).catch(() => []);
-    if (host.isConnected) card('people').innerHTML = sugg.length ? `<div class="ax-people">${sugg.map((x) => personRow(x)).join('')}</div>` : '<p class="faint">You’re following everyone here.</p>';
+    if (host.isConnected) card('people').innerHTML = sugg.length ? `<div class="ax-people">${sugg.map((x) => personRow(x)).join('')}</div>` : '<p class="faint">You’re friends with everyone here.</p>';
   }
 
   const SOCIAL = ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps', 'blinks'];

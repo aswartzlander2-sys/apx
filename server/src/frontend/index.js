@@ -5,6 +5,7 @@ import https from 'node:https';
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
+import { execFileSync } from 'node:child_process';
 import { loadConfig, APP_ROOT, VERSION } from '../lib/config.js';
 
 const cfg = loadConfig();
@@ -33,7 +34,24 @@ const CSP = [
   "frame-ancestors 'self'",
 ].join('; ');
 
+// http AND https on the same port. The certificate is your own (apx tls) or, when none is set up, a
+// self-signed one made for this server (by apx at start, or here with openssl as a fallback).
 const tlsOn = cfg.tls?.mode === 'files' && cfg.tls.cert && cfg.tls.key;
+function autoCert() {
+  const cert = path.join(cfg.dataDir, 'tls-auto-cert.pem'), key = path.join(cfg.dataDir, 'tls-auto-key.pem');
+  if (!(fs.existsSync(cert) && fs.existsSync(key))) {
+    try {
+      execFileSync('openssl', ['req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '3650',
+        '-subj', '/CN=Antiplex', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1', '-keyout', key, '-out', cert], { stdio: 'ignore', timeout: 20000 });
+      fs.chmodSync(key, 0o600);
+    } catch { return null; }
+  }
+  try { return { cert: fs.readFileSync(cert), key: fs.readFileSync(key) }; } catch { return null; }
+}
+const tlsFiles = (() => {
+  if (tlsOn) { try { return { cert: fs.readFileSync(cfg.tls.cert), key: fs.readFileSync(cfg.tls.key) }; } catch (e) { console.error('[antiplex] could not read the TLS certificate:', e.message); } }
+  return autoCert();
+})();
 
 function baseHeaders(req) {
   const h = {
@@ -42,7 +60,8 @@ function baseHeaders(req) {
     'permissions-policy': 'camera=(self), microphone=(self), display-capture=(self), geolocation=(self), interest-cohort=()',
     'x-antiplex': `v${VERSION}`, // identifies this service openly to network security products
   };
-  if (tlsOn || req.headers['x-forwarded-proto'] === 'https') h['strict-transport-security'] = 'max-age=31536000';
+  // only with a real (configured) certificate: with a self-signed one, HSTS could lock people out
+  if ((tlsOn && req.socket?.encrypted) || req.headers['x-forwarded-proto'] === 'https') h['strict-transport-security'] = 'max-age=31536000';
   return h;
 }
 
@@ -71,7 +90,7 @@ function forwardHeaders(req) {
   const h = { ...req.headers };
   h['x-gnito-proxy'] = cfg.internalSecret;
   h['x-gnito-client-ip'] = cfg.trustProxy && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',')[0].trim() : req.socket.remoteAddress;
-  h['x-forwarded-proto'] = tlsOn ? 'https' : (req.headers['x-forwarded-proto'] || 'http');
+  h['x-forwarded-proto'] = req.socket?.encrypted ? 'https' : (req.headers['x-forwarded-proto'] || 'http');
   h['x-forwarded-host'] = req.headers['x-forwarded-host'] || req.headers.host;
   return h;
 }
@@ -114,13 +133,25 @@ const handler = (req, res) => {
   res.end('Not found');
 };
 
-const server = tlsOn
-  ? https.createServer({ cert: fs.readFileSync(cfg.tls.cert), key: fs.readFileSync(cfg.tls.key), minVersion: 'TLSv1.2' }, handler)
-  : http.createServer(handler);
-server.on('upgrade', (req, socket, head) => {
-  let p = new URL(req.url, 'http://x').pathname;
+const onUpgrade = (req, socket, head) => {
+  const p = new URL(req.url, 'http://x').pathname;
   if (p.startsWith('/ws/')) return proxyUpgrade(req, socket, head);
   socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
+};
+const httpServer = http.createServer(handler);
+httpServer.on('upgrade', onUpgrade);
+const httpsServer = tlsFiles ? https.createServer({ ...tlsFiles, minVersion: 'TLSv1.2' }, handler) : null;
+httpsServer?.on('upgrade', onUpgrade);
+for (const s2 of [httpServer, httpsServer]) s2?.on('clientError', (e, sock) => { try { sock.destroy(); } catch { /* gone */ } });
+// One port, both protocols: a TLS handshake starts with byte 0x16; anything else is plain http.
+const server = net.createServer((sock) => {
+  sock.once('data', (first) => {
+    sock.pause();
+    sock.unshift(first);
+    (first[0] === 0x16 && httpsServer ? httpsServer : httpServer).emit('connection', sock);
+    process.nextTick(() => sock.resume());
+  });
+  sock.on('error', () => {});
 });
 // Bind "::" as dual-stack (ipv6Only:false) so BOTH IPv4 and IPv6 work — important on Windows,
 // where `localhost` resolves to ::1 first, so an IPv4-only bind (127.0.0.1) refuses the connection.
@@ -130,7 +161,7 @@ const fHost = cfg.bind.frontend;
 const port = cfg.ports.frontend;
 const wantsDual = fHost === '::' || fHost === '0.0.0.0';
 let triedIPv4Fallback = false;
-const logListening = (host) => console.log(`[antiplex] frontend v${VERSION} on ${tlsOn ? 'https' : 'http'}://${host === '::' ? 'localhost' : host}:${port} → backend 127.0.0.1:${cfg.ports.backend}`);
+const logListening = (host) => console.log(`[antiplex] frontend v${VERSION} on http${httpsServer ? ' + https' : ''}://${host === '::' ? 'localhost' : host}:${port} → backend 127.0.0.1:${cfg.ports.backend}`);
 function listen(host) {
   server.listen(host === '::' ? { port, host: '::', ipv6Only: false } : { port, host }, () => logListening(host));
 }

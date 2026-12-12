@@ -3,6 +3,9 @@
 // Everyone with an account can sign in (admins too); the terminal app has no admin features.
 import net from 'node:net';
 import http from 'node:http';
+import https from 'node:https';
+import fs from 'node:fs';
+import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { WebSocketServer } from 'ws';
 import os from 'node:os';
@@ -131,6 +134,23 @@ export function startApx(ctx) {
     });
     return web;
   };
+  // https / wss on the same ports, with the web app's certificate (your own, or the self-signed one)
+  const secure = new Map();
+  const secureFor = (port) => {
+    if (secure.has(port)) return secure.get(port);
+    let files = null;
+    try {
+      files = cfg.tls?.mode === 'files' && cfg.tls.cert
+        ? { cert: fs.readFileSync(cfg.tls.cert), key: fs.readFileSync(cfg.tls.key) }
+        : { cert: fs.readFileSync(path.join(cfg.dataDir, 'tls-auto-cert.pem')), key: fs.readFileSync(path.join(cfg.dataDir, 'tls-auto-key.pem')) };
+    } catch { return null; }   // no certificate yet: try again on the next connection
+    const web = webFor(port);
+    const srv = https.createServer({ ...files, minVersion: 'TLSv1.2' }, (req, res) => web.emit('request', req, res));
+    srv.on('upgrade', (req, socket, head) => web.emit('upgrade', req, socket, head));
+    srv.on('tlsClientError', () => {});
+    secure.set(port, srv);
+    return srv;
+  };
   const servers = [];
   for (const port of conf.ports) {
     const web = webFor(port);
@@ -139,8 +159,10 @@ export function startApx(ctx) {
       s.once('data', (first) => {
         s.pause();
         s.unshift(first);
-        if (first.subarray(0, 4).toString('latin1') === 'APX1') { handle(s, port); s.resume(); }
-        else { web.emit('connection', s); s.resume(); }
+        if (first.subarray(0, 4).toString('latin1') === 'APX1') { handle(s, port); s.resume(); return; }
+        // https / wss, or plain http (a browser gets "This is an apx server…")
+        (first[0] === 0x16 && secureFor(port) ? secureFor(port) : web).emit('connection', s);
+        process.nextTick(() => s.resume());
       });
       s.on('error', () => {});
     });
