@@ -106,8 +106,6 @@ func runChecks() []Check {
 	add(Check{ID: "ports", Label: "Port availability", OK: true, Fatal: false,
 		Detail: fmt.Sprintf("Default ports: 7710 %s, 7711 %s (you can change them next)", freeWord(be), freeWord(fe))})
 
-	v, vd := virtualization()
-	add(Check{ID: "virt", Label: "Virtualization / sandboxing", OK: v, Fatal: false, Detail: vd})
 
 	c := http.Client{Timeout: 8 * time.Second}
 	resp, nerr := c.Head("https://nodejs.org/dist/index.json")

@@ -12,7 +12,7 @@
   const VERSION = '1.0';
   const CHANGELOG = [
     {
-      v: '1.0', date: '2026-12-12', title: 'Antiplex: chat, social and your workspace in one place',
+      v: '1.0', date: '2026-12-12', title: 'Antiplex: chat and social in one place',
       items: [
         ['fa-server', 'Self-hosted: everything runs on this server — accounts, chats, posts and files. No outside services.'],
         ['fa-images', 'Feed and Explore: photo, video and text posts with likes, comments, saves and shares.'],
@@ -20,8 +20,7 @@
         ['fa-user-plus', 'Following and friends are separate: following is one-way, friends is both ways and unlocks messages and snaps.'],
         ['fa-circle-play', 'Stories that last 24 hours, and snaps that disappear after they’re opened (with streaks).'],
         ['fa-comments', 'Messages: one inbox for chats and group chats, plus servers with channels, voice and video.'],
-        ['fa-terminal', 'Workspace: a private browser, a terminal and your files, right inside the app.'],
-        ['fa-hard-drive', 'Storage on this server, or in NextDimension once the owner links it in Admin.'],
+        ['fa-hard-drive', 'Storage on this server, or in NextDimension once the owner links it in the admin console.'],
         ['fa-keyboard', 'apxc: use Antiplex from any terminal (apxc <server>).'],
       ],
     },

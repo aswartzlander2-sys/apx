@@ -200,7 +200,8 @@
         ${P().rank(me) ? `<div class="set-row"><span class="ri"><i class="fa-solid fa-shield-halved"></i></span><div class="info"><b>Antiplex role</b><small>${P().roleBadge(me)}</small></div><a class="btn btn-ghost btn-sm" href="#/admin">Console</a></div>` : ''}</div></div>
       <h2 class="sec-title" style="margin-top:28px"><i class="fa-solid fa-key"></i> Password</h2>
       <div class="card"><form class="stack" data-f="pw">
-        <div class="field-row"><div class="field"><label>New password</label><input type="password" autocomplete="new-password" minlength="8" required data-p1></div>
+        <div class="field"><label>Current password</label><input type="password" autocomplete="current-password" required data-p0></div>
+        <div class="field-row"><div class="field"><label>New password</label><input type="password" autocomplete="new-password" minlength="10" required data-p1></div>
         <div class="field"><label>Confirm new password</label><input type="password" autocomplete="new-password" required data-p2></div></div>
         <p class="hint">There’s no email recovery, so don’t lose the new one.</p><p class="err"></p>
         <div><button class="btn btn-primary">Change password</button></div></form></div>
@@ -216,10 +217,10 @@
       const f = e.target, err = f.querySelector('.err');
       const a = f.querySelector('[data-p1]').value, c = f.querySelector('[data-p2]').value;
       err.textContent = '';
-      if (a.length < 8) return (err.textContent = 'Use at least 8 characters.');
+      if (a.length < 10) return (err.textContent = 'Use at least 10 characters.');
       if (a !== c) return (err.textContent = 'Those don’t match.');
       const btn = f.querySelector('.btn'); btn.classList.add('busy');
-      const { error } = await window.db.auth.updateUser({ password: a });
+      const { error } = await window.db.auth.updateUser({ password: a, current: f.querySelector('[data-p0]').value });
       btn.classList.remove('busy');
       if (error) return (err.textContent = error.message);
       f.reset(); NX.toast('Password changed.');
@@ -233,8 +234,8 @@
       if (!await NX.confirm({ title: 'Delete your account?', body: 'Everything goes: servers you own, messages, friends and your profile. This can’t be undone.', ok: 'Delete my account', danger: true })) return;
       const btn = f.querySelector('.btn'); btn.classList.add('busy');
       try {
-        const { error } = await window.db.auth.signInWithPassword({ email: `${me.username.toLowerCase()}@users.nexchat-app.com`, password: pass });
-        if (error) throw new Error('Wrong password.');
+        const chk = await fetch('api/auth/check', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-gnito': '1' }, body: JSON.stringify({ password: pass }) }).then((r) => r.json()).catch(() => ({}));
+        if (!chk.ok) throw new Error('Wrong password.');
         if (window.CloudGate?.enabled()) await window.CloudGate.deleteFolder('vault', me.id).catch(() => {});
         const { error: e2 } = await window.db.rpc('delete_my_account');
         if (e2) throw e2;

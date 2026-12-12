@@ -101,7 +101,7 @@ class Wizard:
     def welcome(self):
         self.clear()
         self.h(f"Welcome to Antiplex v{VERSION}", 22)
-        self.p("This assistant sets up Antiplex on this computer: an isolated browser, a terminal, file storage and an admin dashboard.")
+        self.p("This assistant sets up Antiplex on this computer: your own chat and social network (messages, group chats, servers, posts, stories and snaps) that people open in a web browser or with apxc.")
         if self.existing.get("version"):
             self.p(f"An existing installation (v{self.existing['version']}) was found at {self.existing['installDir']}. It will be reinstalled; your data is kept.")
         self.buttons(("Cancel", self.abort, False), ("Next", self.checks, True))
@@ -168,7 +168,7 @@ class Wizard:
         self.h("Port configuration")
         self.be = tk.StringVar(value=str(self.existing.get("backendPort", 7710)))
         self.fe = tk.StringVar(value=str(self.existing.get("frontendPort", 7711)))
-        self.grid_table(["Component", "Port", "Purpose"], [["Backend", self.be, "API and relay (127.0.0.1 only)"],
+        self.grid_table(["Component", "Port", "Purpose"], [["Backend", self.be, "API and database (127.0.0.1 only)"],
                                                            ["Frontend", self.fe, "Web interface"]])
         self.buttons(("Cancel", self.abort, False), ("Back", self.perms, False), ("Next", self.check_ports, True))
 
@@ -178,7 +178,9 @@ class Wizard:
         if errs:
             messagebox.showerror("Antiplex Setup", "Please check the ports", detail="\n\n".join(errs))
             return
-        self.storage()
+        self.alloc = [1024, 8192, 1, 100]  # Antiplex has no workspace limits to choose
+        self.dir = self.res["adminInstallDir"] if self.mode == "admin" else self.res["installDir"]
+        self.confirm()
 
     # 5
     def storage(self):
@@ -216,15 +218,14 @@ class Wizard:
         self.h("Ready to install")
         self.grid_table(["Setting", "Value"], [["Backend port", self.be.get()], ["Frontend port", self.fe.get()],
                                                ["Permission mode", "Administrator" if self.mode == "admin" else "Standard user"],
-                                               ["RAM allocation", f"{ram} MB"], ["Storage allocation", f"{store} MB"],
-                                               ["CPU allocation", f"{cores} core(s) at {pct}%"], ["Installation destination", self.dir]])
+                                               ["apxc ports", "515 and 915"], ["Installation destination", self.dir]])
         self.p("Continue lets you choose a different installation folder first.")
         self.buttons(("Cancel", self.abort, False), ("Continue", self.choose, False), ("Install", self.install, True))
 
     def choose(self):
         d = filedialog.askdirectory(title="Choose the installation folder")
         if d:
-            self.dir = os.path.join(d, "indognito")
+            self.dir = os.path.join(d, "antiplex")
         self.confirm()
 
     # 7

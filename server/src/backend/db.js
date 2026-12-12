@@ -1,6 +1,7 @@
 // Persistent database (SQLite via node:sqlite — no native addon needed).
 import { DatabaseSync } from 'node:sqlite';
 import path from 'node:path';
+import fs from 'node:fs';
 
 export const PERMISSIONS = {
   'users.view': 'See accounts and their usage',
@@ -71,7 +72,13 @@ const MIGRATIONS = [
 ];
 
 export function openDb(dataDir) {
-  const db = new DatabaseSync(path.join(dataDir, 'indognito.db'));
+  // accounts database (renamed from an earlier file name on first start)
+  const file = path.join(dataDir, 'antiplex.db');
+  for (const old of ['indognito.db']) {
+    const o = path.join(dataDir, old);
+    if (!fs.existsSync(file) && fs.existsSync(o)) for (const ext of ['', '-wal', '-shm']) { try { fs.renameSync(o + ext, file + ext); } catch { /* not there */ } }
+  }
+  const db = new DatabaseSync(file);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 3000;');
   db.exec('CREATE TABLE IF NOT EXISTS _migrations (n INTEGER PRIMARY KEY, at INTEGER)');
   const done = db.prepare('SELECT COALESCE(MAX(n), 0) AS n FROM _migrations').get().n;
@@ -99,35 +106,6 @@ export function seedRoles(db) {
   ins.run('user', 'User', 0, '[]');
   // The owner role always carries every permission, including ones added in later versions.
   db.prepare("UPDATE roles SET perms = ? WHERE key = 'owner'").run(JSON.stringify(ALL));
-}
-
-const DEFAULT_APPS = [
-  ['game-gnmath', 'GN-Math', 'https://gn-math.dev/', 'Games', 'Browser games, music and creative tools', 'gamepad'],
-  ['game-coolmath', 'Coolmath Games', 'https://www.coolmathgames.com/', 'Games', 'Logic and strategy games', 'gamepad'],
-  ['game-poki', 'Poki', 'https://poki.com/', 'Games', 'Free online games', 'gamepad'],
-  ['game-2048', '2048', 'https://play2048.co/', 'Games', 'The sliding number puzzle', 'puzzle'],
-  ['game-chess', 'Chess', 'https://lichess.org/', 'Games', 'Free, open-source chess', 'gamepad'],
-  ['edu-encyclopedia', 'Encyclopedia', 'https://en.wikipedia.org/', 'Learning', 'Free online encyclopedia', 'book'],
-  ['edu-world-map', 'World Map', 'https://www.openstreetmap.org/', 'Learning', 'Open collaborative world map', 'map'],
-  ['edu-dictionary', 'Dictionary', 'https://en.wiktionary.org/', 'Learning', 'Free multilingual dictionary', 'type'],
-  ['edu-library', 'Open Library', 'https://openlibrary.org/', 'Learning', 'Borrow and read books', 'library'],
-  ['edu-science', 'Science Sims', 'https://phet.colorado.edu/', 'Learning', 'Interactive science and math simulations', 'atom'],
-  ['dev-docs', 'Web Docs', 'https://developer.mozilla.org/', 'Developer', 'Web platform documentation', 'code'],
-  ['dev-sandbox', 'JSFiddle', 'https://jsfiddle.net/', 'Developer', 'Try HTML, CSS and JavaScript', 'brackets'],
-];
-// Defaults that earlier versions shipped and later dropped (removed once, if still present).
-const RETIRED_APPS = ['tool-search'];
-
-// Adds catalog defaults that have never been added before, so admins' removals stick across upgrades.
-export function seedApps(db) {
-  const get = db.prepare("SELECT value FROM settings WHERE key = 'apps.seeded'").get();
-  let seeded = get ? JSON.parse(get.value) : db.prepare('SELECT id FROM apps').all().map((r) => r.id);
-  const ins = db.prepare('INSERT OR IGNORE INTO apps (id, name, url, category, description, icon, sort) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  DEFAULT_APPS.forEach((a, i) => { if (!seeded.includes(a[0])) { ins.run(...a, i); seeded.push(a[0]); } });
-  for (const id of RETIRED_APPS) if (!seeded.includes('retired:' + id)) { db.prepare('DELETE FROM apps WHERE id = ?').run(id); seeded.push('retired:' + id); }
-  // keep the catalog order sensible for rows that are still the shipped defaults
-  DEFAULT_APPS.forEach((a, i) => db.prepare('UPDATE apps SET sort = ? WHERE id = ? AND url = ?').run(i, a[0], a[2]));
-  db.prepare("INSERT INTO settings (key, value) VALUES ('apps.seeded', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(JSON.stringify(seeded));
 }
 
 export class Settings {

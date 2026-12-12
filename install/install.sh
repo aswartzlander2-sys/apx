@@ -4,7 +4,7 @@
 #   T=$(gh auth token); curl -fsSL -H "Authorization: token $T" https://raw.githubusercontent.com/aswartzlander2-sys/apx/main/install/install.sh | APX_TOKEN=$T sh
 #
 # It downloads only the `apx` command (checksum-verified) and, where it can, the few system packages
-# Antiplex uses (bubblewrap for sandboxed terminals, a GUI toolkit for the setup wizard, and on
+# Antiplex uses (a GUI toolkit for the setup wizard, and on
 # distributions without an official Node.js build, Node.js 22). Then run `apx start`: setup runs once,
 # on the first start.
 #
@@ -123,21 +123,21 @@ pm_install() {
 
 if [ "$os" = linux ] && [ "${GNITO_NO_DEPS:-0}" != 1 ]; then
   pkgs=""
-  if have apt-get; then pkgs="ca-certificates bubblewrap python3-gi gir1.2-gtk-3.0"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
-  elif have dnf || have yum; then pkgs="ca-certificates bubblewrap python3-gobject gtk3"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
-  elif have zypper; then pkgs="ca-certificates bubblewrap python3-gobject typelib-1_0-Gtk-3_0"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs22"
-  elif have pacman; then pkgs="ca-certificates bubblewrap python-gobject gtk3"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
-  elif have apk; then pkgs="ca-certificates bubblewrap py3-gobject3 gtk+3.0"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
-  elif have xbps-install; then pkgs="ca-certificates bubblewrap python3-gobject gtk+3"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
-  elif have emerge; then pkgs="app-misc/ca-certificates sys-apps/bubblewrap dev-python/pygobject"; [ "$needs_node" = 1 ] && pkgs="$pkgs net-libs/nodejs"
-  elif have eopkg; then pkgs="ca-certs bubblewrap python-gobject"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
-  elif have swupd; then pkgs="bubblewrap python3-basic desktop-gnomelibs"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs-basic"
-  elif have nix-env; then pkgs="bubblewrap"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs_22"
+  if have apt-get; then pkgs="ca-certificates python3-gi gir1.2-gtk-3.0"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
+  elif have dnf || have yum; then pkgs="ca-certificates python3-gobject gtk3"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
+  elif have zypper; then pkgs="ca-certificates python3-gobject typelib-1_0-Gtk-3_0"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs22"
+  elif have pacman; then pkgs="ca-certificates python-gobject gtk3"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
+  elif have apk; then pkgs="ca-certificates py3-gobject3 gtk+3.0"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
+  elif have xbps-install; then pkgs="ca-certificates python3-gobject gtk+3"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
+  elif have emerge; then pkgs="app-misc/ca-certificates dev-python/pygobject"; [ "$needs_node" = 1 ] && pkgs="$pkgs net-libs/nodejs"
+  elif have eopkg; then pkgs="ca-certs python-gobject"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs"
+  elif have swupd; then pkgs="python3-basic desktop-gnomelibs"; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs-basic"
+  elif have nix-env; then pkgs=""; [ "$needs_node" = 1 ] && pkgs="$pkgs nodejs_22"
   fi
   if [ -n "$pkgs" ]; then
     say "Installing system packages: $pkgs"
     # shellcheck disable=SC2086
-    pm_install $pkgs || warn "Some packages didn't install. Antiplex still works: the setup wizard falls back to text mode (apx start --tui), and without bubblewrap terminals run unsandboxed."
+    pm_install $pkgs || warn "Some packages didn't install. Antiplex still works: the setup wizard falls back to text mode (apx start --tui), and without terminals run unsandboxed."
   fi
 fi
 

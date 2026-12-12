@@ -26,8 +26,6 @@
     const bootEl = $('#boot');
     const { data } = await window.db.auth.getSession();
     if (!data.session) {
-      const st = window.ANTIPLEX_SERVER?.setup;
-      if (st && (!st.initialized || !st.hasOwner)) { location.replace('workspace/'); return; }
       bootEl?.classList.add('gone'); return showAuth();
     }
     try {
@@ -155,6 +153,14 @@
             <p class="nxa-err err"></p>
             <button class="nxa-go btn">Sign in</button>
           </form>
+          <form data-f="owner" class="nxa-form hidden">
+            <p class="nxa-hint"><b>Welcome to your new Antiplex server.</b> Create the Owner account: it runs this server and its admin console.</p>
+            <label class="nxa-field"><i class="fa-solid fa-at"></i><input id="oUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="32" placeholder="owner username" aria-label="Username" required></label>
+            <label class="nxa-field"><i class="fa-solid fa-lock"></i><input id="oPass" type="password" autocomplete="new-password" minlength="10" placeholder="password (10+ characters)" aria-label="Password" required><button type="button" class="nxa-peek" data-peek title="Show password"><i class="fa-regular fa-eye"></i></button></label>
+            <label class="nxa-field"><i class="fa-solid fa-check-double"></i><input id="oPass2" type="password" autocomplete="new-password" placeholder="same again" aria-label="Confirm password" required></label>
+            <p class="nxa-err err"></p>
+            <button class="nxa-go btn">Create the Owner account</button>
+          </form>
           <form data-f="mfa" class="nxa-form hidden">
             <p class="nxa-hint">Two-step sign-in is on for this account. Enter the 6-digit code from your authenticator app.</p>
             <label class="nxa-field"><i class="fa-solid fa-shield-halved"></i><input id="aCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123456" aria-label="Code" required></label>
@@ -170,7 +176,7 @@
             <button class="nxa-go btn">Create my account</button>
           </form>
         </div>
-        <p class="nxa-foot">Antiplex v${esc(window.ANTIPLEX_SERVER?.version || '')} · self-hosted · <a href="workspace/">workspace sign-in (passkeys)</a></p>
+        <p class="nxa-foot">Antiplex v${esc(window.ANTIPLEX_SERVER?.version || '')} · self-hosted</p>
       </div></main></div>`);
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // the Antiplex grid: grey squares that slowly fade in and out behind the card
@@ -195,8 +201,29 @@
       }, { passive: true });
     }
     document.body.appendChild(el);
-    const forms = { in: el.querySelector('[data-f="in"]'), up: el.querySelector('[data-f="up"]'), mfa: el.querySelector('[data-f="mfa"]') };
+    const forms = { in: el.querySelector('[data-f="in"]'), up: el.querySelector('[data-f="up"]'), mfa: el.querySelector('[data-f="mfa"]'), owner: el.querySelector('[data-f="owner"]') };
     let challenge = null;
+    if (window.ANTIPLEX_SERVER?.setup && !window.ANTIPLEX_SERVER.setup.hasOwner) {
+      el.querySelector('.nxa-seg').classList.add('hidden');
+      forms.in.classList.add('hidden'); forms.owner.classList.remove('hidden');
+      setTimeout(() => $('#oUser')?.focus(), 60);
+    }
+    forms.owner.onsubmit = async (e) => {
+      e.preventDefault();
+      const err = forms.owner.querySelector('.err'); err.textContent = '';
+      const u = $('#oUser').value.trim(), p1 = $('#oPass').value, p2 = $('#oPass2').value;
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._]{2,31}$/.test(u)) { err.textContent = 'Usernames are 3–32 letters, numbers, dots or underscores (start with a letter or number).'; return; }
+      if (p1 !== p2) { err.textContent = 'Those passwords don’t match.'; return; }
+      busy(forms.owner, true);
+      try {
+        const r = await fetch('api/setup/owner', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-gnito': '1' }, body: JSON.stringify({ username: u, password: p1 }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || 'Could not create the Owner account.');
+        await window.db.auth.refreshSession();
+        done();
+      } catch (ex) { err.textContent = ex.message; }
+      finally { busy(forms.owner, false); }
+    };
     el.querySelector('.nxa-seg').onclick = (e) => {
       const b = e.target.closest('[data-t]'); if (!b) return;
       el.querySelectorAll('.nxa-seg button').forEach((x) => x.classList.toggle('on', x === b));
@@ -333,7 +360,6 @@
     const axItem = (key, route, icon, tip, badge) => add(key, `<div class="r-item${r.parts[0] === route || (route === 'feed' && ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests'].includes(r.parts[0])) ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn tint ax" href="#/${route}" data-go="${route}" data-tip="${tip}" data-tip-pos="right"><i class="fa-solid ${icon}"></i></a>${badge ? `<span class="count">${badge > 99 ? '99+' : badge}</span>` : ''}</div>`);
     axItem('ax-feed', 'feed', 'fa-images', 'Feed', (NX.ax?.unread || 0) + (NX.ax?.requests || 0));
     axItem('ax-snaps', 'snaps', 'fa-ghost', 'Snaps', NX.ax?.snaps || 0);
-    axItem('ax-ws', 'workspace', 'fa-terminal', 'Workspace (browser, terminal, files)', 0);
     unreadDms.forEach((c) => add('udm:' + c.id, `<div class="r-item unread"><span class="r-pip"></span><a class="r-btn" href="#/dm/${esc(c.id)}" data-go="dm/${esc(c.id)}" data-tip="${esc(NX.data.dmTitle(c))}" data-tip-pos="right">${c.is_group ? '<i class="fa-solid fa-user-group"></i>' : P().avatar(c.people[0], 48, { halo: false, deco: false })}</a><span class="count">${c.unread > 99 ? '99+' : c.unread}</span></div>`));
     if (st.active) add('call', `<div class="r-item r-call"><a class="r-btn" href="#" data-call data-tip="Back to call: ${esc(st.channel?.name || '')}" data-tip-pos="right"><i class="fa-solid fa-phone-volume"></i></a></div>`);
     add('sep', '<div class="rail-sep"></div>');
@@ -518,7 +544,6 @@
     else if (a === 'dm' && b) show('dms', r.parts, r);
     else if (['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests'].includes(a)) show('social', r.parts, r);
     else if (a === 'snaps') show('snaps', r.parts, r);
-    else if (a === 'workspace') show('workspace', r.parts, r);
     else show('home', r.parts, r);
     paintRail();
     closeDrawer();

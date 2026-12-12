@@ -49,14 +49,6 @@ func diskFreeMB(path string) int {
 	return 0
 }
 
-func virtualization() (bool, string) {
-	proc := windows.NewLazySystemDLL("kernel32.dll").NewProc("IsProcessorFeaturePresent")
-	// PF_VIRT_FIRMWARE_ENABLED = 21
-	if r, _, _ := proc.Call(21); r != 0 {
-		return true, "Hardware virtualization enabled in firmware"
-	}
-	return false, "Hardware virtualization not reported (only needed for the experimental microVM runtime)"
-}
 
 func isElevated() bool { return windows.GetCurrentProcessToken().IsElevated() }
 

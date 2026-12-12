@@ -199,19 +199,7 @@ func (in *installer) run() error {
 		return err
 	}
 	_ = os.RemoveAll(appDir + ".old")
-	in.installed("Antiplex " + Version + " (backend, frontend, web UI, browser engine)")
-
-	// 3. PTY helper = this binary
-	in.step(86, "Installing the terminal helper")
-	self, _ := os.Executable()
-	helper := filepath.Join(appDir, "bin", exeName("apx"))
-	if err := os.MkdirAll(filepath.Dir(helper), 0o755); err != nil {
-		return err
-	}
-	if err := copyFile(self, helper, 0o755); err != nil {
-		return err
-	}
-	in.installed("apx terminal helper")
+	in.installed("Antiplex " + Version + " (backend, frontend, web app)")
 
 	// 4. Configuration
 	in.step(89, "Writing configuration")
@@ -290,10 +278,8 @@ func writeConfig(path string, p Plan) error {
 	cfg["dataDir"] = p.DataDir
 	cfg["ports"] = map[string]int{"backend": p.Backend, "frontend": p.Frontend}
 	cfg["bind"] = map[string]string{"backend": "127.0.0.1", "frontend": bind}
-	cfg["allocation"] = map[string]int{"ramMb": p.RAMMB, "storageMb": p.StorageMB, "cpuCores": p.CPUCores, "cpuPercent": p.CPUCores * p.CPUPercent}
-	if _, ok := cfg["runtime"]; !ok {
-		cfg["runtime"] = map[string]any{"driver": "auto", "microvm": map[string]string{"url": "", "password": ""}}
-	}
+	delete(cfg, "allocation") // older installs kept workspace limits here
+	delete(cfg, "runtime")
 	if _, ok := cfg["tls"]; !ok {
 		cfg["tls"] = map[string]string{"mode": "off", "cert": "", "key": ""}
 	}
@@ -623,12 +609,6 @@ func updateApp(inst *Install, version string) error {
 	}
 	_ = os.RemoveAll(inst.AppDir + ".old")
 
-	// Reinstall the PTY helper = this freshly-updated gnito binary.
-	if self, e := os.Executable(); e == nil {
-		helper := filepath.Join(inst.AppDir, "bin", exeName("apx"))
-		_ = os.MkdirAll(filepath.Dir(helper), 0o755)
-		_ = copyFile(self, helper, 0o755)
-	}
 
 	// Migrate a legacy public frontend bind to loopback (avoids the Windows firewall prompt / crash).
 	if b, e := os.ReadFile(inst.ConfigFile); e == nil {

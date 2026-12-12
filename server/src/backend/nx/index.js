@@ -90,21 +90,15 @@ export function setupAntiplex(ctx) {
     const exists = await pg.admin('select 1 from public.profiles where lower(username) = lower($1)', [username]);
     if (exists.rows.length) throw new HttpError(409, 'That username is taken');
     const role = db.prepare("SELECT * FROM roles WHERE key = 'user'").get();
-    const def = settings.get('limits.default', { storage_mb: 1024, ram_mb: 512, cpu_pct: 50, browser_sessions: 1, terminal_sessions: 2 });
-    const tools = settings.get('antiplex.signupWorkspace', false);
-    const lim = { ...def, ...(tools ? {} : { browser_sessions: 0, terminal_sessions: 0 }) };
     const pw = await hashPassword(b.password);
     let id;
     try {
       id = tx(db, () => {
         const id2 = db.prepare('INSERT INTO users (username, pw_hash, role_id, created_at, last_login) VALUES (?, ?, ?, ?, ?)').run(username, pw, role.id, Date.now(), Date.now()).lastInsertRowid;
-        db.prepare('INSERT INTO limits (user_id, storage_mb, ram_mb, cpu_pct, browser_sessions, terminal_sessions) VALUES (?, ?, ?, ?, ?, ?)')
-          .run(id2, lim.storage_mb, lim.ram_mb, lim.cpu_pct, lim.browser_sessions, lim.terminal_sessions);
         return id2;
       });
     } catch (e) { if (/UNIQUE/.test(e.message)) throw new HttpError(409, 'That username is taken'); throw e; }
     const u = nx.getUser(id);
-    ctx.workspaces.ensure(u);
     const nxId = await nx.ensure(u);
     const display = String(b.display_name || '').trim().slice(0, 64);
     if (display) await pg.admin('update public.profiles set display_name = $2 where id = $1', [nxId, display]);
@@ -119,7 +113,7 @@ export function setupAntiplex(ctx) {
       router.get('/api/nx/session', async (req, res) => send(res, 200, {
         session: await nx.session(req), version: VERSION, signup: settings.get('antiplex.signup', true),
         // a brand-new server sends visitors to first-time setup (in the workspace app)
-        setup: { initialized: !!ctx.init?.done, hasOwner: db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0 },
+        setup: { hasOwner: db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0 },
       }));
 
       // Open sign-up (Admin → Sign-ups can turn it off). New accounts are regular users; whether
@@ -152,13 +146,13 @@ export function setupAntiplex(ctx) {
         async delete_my_account(uid) {
           const u = nx.userByNx(uid);
           if (u?.is_owner) throw new HttpError(403, 'The Owner account can’t be deleted. Transfer ownership first.');
-          if (u) { api.kickUser(u.id, 'Account deleted.'); db.prepare('DELETE FROM users WHERE id = ?').run(u.id); await ctx.workspaces.remove(u.id).catch(() => {}); }
+          if (u) { api.kickUser(u.id); db.prepare('DELETE FROM users WHERE id = ?').run(u.id); }
           await nx.deleteAccount(uid);
         },
         async admin_delete_user(uid, args) {
           const t = nx.userByNx(args.p_user_id);
           if (t?.is_owner) throw new HttpError(403, 'The Owner account can’t be deleted.');
-          if (t) { api.kickUser(t.id, 'Account deleted.'); db.prepare('DELETE FROM users WHERE id = ?').run(t.id); await ctx.workspaces.remove(t.id).catch(() => {}); }
+          if (t) { api.kickUser(t.id); db.prepare('DELETE FROM users WHERE id = ?').run(t.id); }
           await nx.deleteAccount(args.p_user_id);
         },
         async admin_set_password(uid, args) {
@@ -283,20 +277,27 @@ export function setupAntiplex(ctx) {
       });
 
       /* ---------- Admin → Storage (NextDimension) and sign-ups ---------- */
+      const needAdmin = async (req) => {
+        const u = api.needUser(req);
+        if (u.is_owner) return u;
+        const uid = await nx.ensure(u);
+        const ok = (await pg.admin('select public.nx_staff_can($1, $2) as ok', [uid, 'manage_storage'])).rows[0]?.ok;
+        if (!ok) throw new HttpError(403, 'You do not have permission to do that');
+        return u;
+      };
       const ndPublic = (c) => c && { base: c.base, service: c.service, serviceName: c.serviceName || null, folder: c.folder, enabled: !!c.enabled, keyHint: c.key ? c.key.slice(0, 15) + '…' : null, linkedAt: c.linkedAt || null };
       router.get('/api/admin/antiplex', async (req, res) => {
-        api.needPerm(req, 'policy.manage');
+        await needAdmin(req);
         send(res, 200, jsonSafe({
-          signup: settings.get('antiplex.signup', true), signupWorkspace: settings.get('antiplex.signupWorkspace', false),
+          signup: settings.get('antiplex.signup', true),
           maxUploadMb: settings.get('storage.maxUploadMb', 500), nd: ndPublic(settings.get('storage.nd', null)),
           usage: await media.usage(), migrate: nx.migrateState || null,
         }));
       });
       router.put('/api/admin/antiplex', async (req, res) => {
-        const actor = api.needPerm(req, 'policy.manage');
+        const actor = await needAdmin(req);
         const b = await readJson(req);
         if (b.signup !== undefined) settings.set('antiplex.signup', !!b.signup);
-        if (b.signupWorkspace !== undefined) settings.set('antiplex.signupWorkspace', !!b.signupWorkspace);
         if (b.maxUploadMb !== undefined) settings.set('storage.maxUploadMb', Math.max(1, Math.min(10240, Number(b.maxUploadMb) | 0)));
         audit(db, actor, 'admin.antiplex_settings', null, b, req.clientIp);
         send(res, 200, { ok: true });
@@ -311,7 +312,7 @@ export function setupAntiplex(ctx) {
         return { base, key, folder, service: String(b.service || keep?.service || '') };
       };
       router.post('/api/admin/antiplex/nd/services', async (req, res) => {
-        api.needPerm(req, 'policy.manage');
+        await needAdmin(req);
         const c = ndInput(await readJson(req), settings.get('storage.nd', null));
         try {
           const list = await media.ndServices(c);
@@ -320,7 +321,7 @@ export function setupAntiplex(ctx) {
         } catch (e) { throw new HttpError(400, 'NextDimension refused the key: ' + e.message); }
       });
       router.put('/api/admin/antiplex/nd', async (req, res) => {
-        const actor = api.needPerm(req, 'policy.manage');
+        const actor = await needAdmin(req);
         const b = await readJson(req);
         const cur = settings.get('storage.nd', null);
         if (b.enabled === false && !b.key) { if (cur) settings.set('storage.nd', { ...cur, enabled: false }); audit(db, actor, 'admin.storage_nd_off', null, null, req.clientIp); return send(res, 200, { nd: ndPublic(settings.get('storage.nd', null)) }); }
@@ -335,7 +336,7 @@ export function setupAntiplex(ctx) {
         send(res, 200, { nd: ndPublic(saved) });
       });
       router.post('/api/admin/antiplex/nd/migrate', async (req, res) => {
-        const actor = api.needPerm(req, 'policy.manage');
+        const actor = await needAdmin(req);
         if (nx.migrateState?.running) throw new HttpError(409, 'Already moving files');
         if (!media.nd()) throw new HttpError(400, 'Link NextDimension first.');
         nx.migrateState = { running: true, done: 0, failed: 0, total: 0, started: Date.now() };

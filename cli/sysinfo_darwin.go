@@ -45,13 +45,6 @@ func diskFreeMB(path string) int {
 	return 0
 }
 
-func virtualization() (bool, string) {
-	out, _ := exec.Command("sysctl", "-n", "kern.hv_support").Output()
-	if strings.TrimSpace(string(out)) == "1" {
-		return true, "Hypervisor.framework available"
-	}
-	return false, "Hypervisor.framework not available (only needed for the experimental microVM runtime)"
-}
 
 func isElevated() bool { return os.Geteuid() == 0 }
 

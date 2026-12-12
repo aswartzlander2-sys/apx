@@ -11,7 +11,6 @@ package main
 
 import (
 	_ "embed"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -92,13 +91,6 @@ func main() {
 		cmd = os.Args[1]
 	}
 
-	// Running inside an Antiplex-spawned machine (terminal/workspace): there is nothing to install
-	// or manage from in here, so any user command just says so. Internal (__) subcommands still run.
-	if inAntiplexMachine() && !strings.HasPrefix(cmd, "__") {
-		printBanner()
-		fmt.Println(bold + "You are already in an Antiplex machine!" + reset)
-		os.Exit(0)
-	}
 
 	if len(os.Args) < 2 {
 		usage()
@@ -138,8 +130,6 @@ func main() {
 		fmt.Printf("apx %s (%s/%s)\n", Version, runtime.GOOS, runtime.GOARCH)
 	case "help", "--help", "-h":
 		usage()
-	case "__pty":
-		code = cmdPty(args)
 	case "__wizard":
 		code = cmdWizardAPI(args)
 	case "__serve":
@@ -153,29 +143,6 @@ func main() {
 		code = 2
 	}
 	os.Exit(code)
-}
-
-// inAntiplexMachine reports whether gnito is running inside a terminal/workspace that Antiplex
-// itself spawned. Antiplex sets GNITO_MACHINE=1 in those shells. (The host that runs Antiplex is
-// named "gnito" by default, so hostname can't be used — that would wrongly block gnito on the host.)
-func inAntiplexMachine() bool {
-	return os.Getenv("GNITO_MACHINE") == "1"
-}
-
-func cmdPty(args []string) int {
-	fs := flag.NewFlagSet("__pty", flag.ExitOnError)
-	cols := fs.Int("cols", 100, "")
-	rows := fs.Int("rows", 30, "")
-	_ = fs.Parse(args)
-	argv := fs.Args()
-	if len(argv) > 0 && argv[0] == "--" {
-		argv = argv[1:]
-	}
-	if len(argv) == 0 {
-		fmt.Fprintln(os.Stderr, "__pty: no command")
-		return 2
-	}
-	return runPty(argv, *cols, *rows)
 }
 
 func atoi(s string, def int) int {

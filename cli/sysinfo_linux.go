@@ -4,7 +4,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 
@@ -57,15 +56,6 @@ func diskFreeMB(path string) int {
 	return 0
 }
 
-func virtualization() (bool, string) {
-	if _, err := os.Stat("/dev/kvm"); err == nil {
-		return true, "KVM available (/dev/kvm)"
-	}
-	if exec.Command("bwrap", "--ro-bind", "/", "/", "--unshare-pid", "true").Run() == nil {
-		return true, "User namespaces available (bubblewrap sandbox)"
-	}
-	return false, "No KVM and no user namespaces: terminals for other accounts will be off until sandboxing is available"
-}
 
 func isElevated() bool { return os.Geteuid() == 0 }
 

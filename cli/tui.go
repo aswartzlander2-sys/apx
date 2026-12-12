@@ -106,31 +106,8 @@ func runTUI(existing *Install) WizardResult {
 		}
 	}
 
-	// Screen 5: Allocations
-	r := resources(mode)
-	title("Storage allocations")
-	fmt.Printf("  %-10s %-12s %s\n", "Resource", "Minimum", "Maximum")
-	minRAM, minStore := minAllocRAM, minAllocStore
-	if relaxed() {
-		minRAM, minStore = 256, 512
-	}
-	fmt.Printf("  %-10s %-12s %d MB (installed)\n", "RAM", fmt.Sprintf("%d MB", minRAM), r.RAMTotalMB)
-	fmt.Printf("  %-10s %-12s %d MB (free space)\n\n", "Storage", fmt.Sprintf("%d MB", minStore), r.StorageAvailMB)
-	fmt.Printf("  Processor: %d core(s) detected.\n\n", r.CPUCores)
-	ram, store, cores, pct := max(minRAM, min(4096, r.RAMTotalMB)), max(minStore, min(16384, r.StorageAvailMB)), r.CPUCores, 100
-	for {
-		ram = atoi(readLine(fmt.Sprintf("  RAM for workspaces (MB)     [%d]: ", ram)), ram)
-		store = atoi(readLine(fmt.Sprintf("  Storage for workspaces (MB) [%d]: ", store)), store)
-		cores = atoi(readLine(fmt.Sprintf("  CPU cores                   [%d]: ", cores)), cores)
-		pct = atoi(readLine(fmt.Sprintf("  Capacity per core (%%)       [%d]: ", pct)), pct)
-		errs := validateAllocation(ram, store, cores, pct)
-		if len(errs) == 0 {
-			break
-		}
-		for _, e := range errs {
-			fmt.Printf("  %s✗ %s%s\n", red, e, reset)
-		}
-	}
+	// Antiplex has no workspace limits to choose (defaults are kept for the config file)
+	ram, store, cores, pct := 1024, 8192, 1, 100
 
 	// Screen 6: Confirmation
 	inst, data := defaultDirs(mode)
@@ -141,8 +118,7 @@ func runTUI(existing *Install) WizardResult {
 	rows := [][2]string{
 		{"Backend port", fmt.Sprint(be)}, {"Frontend port", fmt.Sprint(fe)},
 		{"Permission mode", ifElse(admin, "Administrator", "Standard user")},
-		{"RAM allocation", fmt.Sprintf("%d MB", ram)}, {"Storage allocation", fmt.Sprintf("%d MB", store)},
-		{"CPU allocation", fmt.Sprintf("%d core(s) at %d%%", cores, pct)}, {"Installation destination", inst},
+		{"apxc ports", "515 and 915"}, {"Installation destination", inst},
 	}
 	for _, rr := range rows {
 		fmt.Printf("  %-26s %s\n", rr[0], rr[1])

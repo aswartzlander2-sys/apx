@@ -51,7 +51,7 @@ Priority: optional
 Architecture: $da
 Maintainer: aswartzlander2-school <noreply@users.noreply.github.com>
 Installed-Size: $size
-Recommends: bubblewrap, python3-gi, gir1.2-gtk-3.0
+Recommends: python3-gi, gir1.2-gtk-3.0
 Description: Antiplex - isolated browser, terminal and workspace platform
  Self-hosted platform giving each user an isolated proxied browser, a real
  terminal in their workspace, a file explorer, and a role-based admin console.

@@ -187,11 +187,11 @@ class Wizard(Gtk.Window):
         if REINSTALL:
             title = f"Welcome to Antiplex v{VERSION}"
         kids = [logo, heading(title, "xx-large"),
-                para("This assistant sets up Antiplex on this computer: an isolated browser, a terminal, "
-                     "file storage and an admin dashboard you open in your web browser.")]
+                para("This assistant sets up Antiplex on this computer: your own chat and social network "
+                     "(messages, group chats, servers, posts, stories and snaps) that people open in a web browser or with apxc.")]
         if self.existing.get("version"):
             kids.append(para(f"An existing installation (v{self.existing['version']}, {self.existing['mode']} mode) was found at "
-                             f"{self.existing['installDir']}. Continuing will reinstall it; your accounts and workspaces are kept."))
+                             f"{self.existing['installDir']}. Continuing will reinstall it; your accounts, chats and posts are kept."))
         kids.append(para("Nothing is changed until you press Install on the last screen.", dim=True))
         self.page("welcome", *kids)
         self.set_buttons(("Cancel", lambda: self.abort(), None), ("Next", self.show_checks, "primary"))
@@ -291,7 +291,7 @@ class Wizard(Gtk.Window):
                   para("The frontend port is the address you open in a browser. The backend port is used internally "
                        "and only listens on this computer."),
                   table(["Component", "Port", "Purpose"], [
-                      ["Backend", self.be, "API, terminal and browser relay (127.0.0.1 only)"],
+                      ["Backend", self.be, "API and database (127.0.0.1 only)"],
                       ["Frontend", self.fe, "Web interface you open in your browser"]]),
                   para(note, dim=True))
         self.set_buttons(("Cancel", lambda: self.abort(), None), ("Back", self.show_permissions, None),
@@ -306,7 +306,12 @@ class Wizard(Gtk.Window):
             self.dialog(Gtk.MessageType.ERROR, "Please check the ports", "\n\n".join(errs))
             return
         self.ports = (self.be.value(), self.fe.value())
-        self.show_storage()
+        # Antiplex has no workspace limits to choose: go straight to the summary
+        self.alloc = [1024, 8192, 1, 100]
+        self.install_dir = self.res["adminInstallDir"] if self.mode == "admin" else self.res["installDir"]
+        if self.existing.get("installDir") and self.existing.get("mode") == self.mode:
+            self.install_dir = self.existing["installDir"]
+        self.show_confirm()
 
     # ---------- 5. Storage allocations ----------
     def show_storage(self):
@@ -352,8 +357,7 @@ class Wizard(Gtk.Window):
         ram, store, cores, pct = self.alloc
         rows = [["Backend port", self.ports[0]], ["Frontend port", self.ports[1]],
                 ["Permission mode", "Administrator" if self.mode == "admin" else "Standard user"],
-                ["RAM allocation", f"{ram:,} MB"], ["Storage allocation", f"{store:,} MB"],
-                ["CPU allocation", f"{cores} core(s) at {pct}%"], ["Installation destination", self.install_dir]]
+                ["apxc ports", "515 and 915"], ["Installation destination", self.install_dir]]
         self.page("confirm", heading("Ready to install"), table(["Setting", "Value"], rows),
                   para("Install starts now. Continue lets you choose a different installation folder first.", dim=True))
         self.set_buttons(("Cancel", lambda: self.abort(), None), ("Continue", self.choose_dir, None),
@@ -364,7 +368,7 @@ class Wizard(Gtk.Window):
                                   action=Gtk.FileChooserAction.SELECT_FOLDER)
         d.add_buttons("Cancel", Gtk.ResponseType.CANCEL, "Select", Gtk.ResponseType.OK)
         if d.run() == Gtk.ResponseType.OK:
-            self.install_dir = os.path.join(d.get_filename(), "indognito")
+            self.install_dir = os.path.join(d.get_filename(), "antiplex")
         d.destroy()
         self.show_confirm()
 
@@ -387,7 +391,7 @@ class Wizard(Gtk.Window):
         ram, store, cores, pct = self.alloc
         data_dir = os.path.join(self.install_dir, "data") if self.mode == "user" else None
         if self.mode == "admin" and self.install_dir == self.res.get("adminInstallDir"):
-            data_dir = "/var/lib/indognito"
+            data_dir = "/var/lib/antiplex"
         elif self.mode == "admin":
             data_dir = os.path.join(self.install_dir, "data")
         if self.existing.get("installDir") == self.install_dir:

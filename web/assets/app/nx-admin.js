@@ -98,7 +98,7 @@
     { title: 'Queues', items: [
       { id: 'nitro', label: 'Nitro requests', sub: 'Approve or decline', icon: 'fa-bolt', tint: '#fbbf24' },
       { id: 'storage', label: 'Storage requests', sub: 'More drive space', icon: 'fa-hard-drive', tint: '#34d399', hidden: !can('manage_storage') },
-      { id: 'endpoints', label: 'Storage endpoints', sub: 'Groups, logins, category', icon: 'fa-database', tint: '#2dd4bf', hidden: !can('manage_storage_endpoints') },
+      { id: 'files', label: 'Files & sign-ups', sub: 'This server or NextDimension', icon: 'fa-database', tint: '#2dd4bf', hidden: !(myRank() >= 3 || can('manage_storage')) },
       { id: 'appeals', label: 'Ban appeals', sub: 'Second chances', icon: 'fa-gavel', tint: '#f87171', hidden: !can('review_appeals') },
     ] },
   ];
@@ -166,9 +166,69 @@
     body.innerHTML = '';
     body.dataset.tab = t;
     ({ overview, users: usersTab, servers: serversTab, announce: announceTab, roles: rolesTab, audit: auditTab, owner: ownerTab,
-      nitro: nitroTab, storage: storageTab, endpoints: endpointsTab, appeals: appealsTab }[t] || overview)();
+      nitro: nitroTab, storage: storageTab, files: filesTab, appeals: appealsTab }[t] || overview)();
   }
   const still = (t) => alive && tab === t;
+
+  /* ---------- Files & sign-ups: where uploads live (this server or NextDimension) ---------- */
+  async function axApi(path, opts = {}) {
+    const r = await fetch(path, { method: opts.method || 'GET', credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-gnito': '1' }, body: opts.body ? JSON.stringify(opts.body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `Failed (${r.status})`);
+    return j;
+  }
+  async function filesTab() {
+    const t = 'files';
+    let s;
+    try { s = await axApi('api/admin/antiplex'); } catch (e) { if (still(t)) body.innerHTML = head('Files & sign-ups') + `<p class="err">${esc(e.message)}</p>`; return; }
+    if (!still(t)) return;
+    const nd = s.nd, use = (b) => s.usage.find((x) => x.backend === b) || { files: 0, bytes: 0 };
+    const bytes = (n) => NX.fmt.bytes(n);
+    body.innerHTML = head('Files & sign-ups', 'Photos, videos, snaps, stories, chat files and drives are stored by this server — on its own disk, or in a NextDimension storage service. Every file is still checked by Antiplex before anyone can open it.') + `
+      <div class="adm-stats" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:16px">
+        <div class="card" style="padding:14px"><small class="faint">On this server</small><h3 style="margin:4px 0">${bytes(use('local').bytes)}</h3><small class="faint">${use('local').files} files</small></div>
+        <div class="card" style="padding:14px"><small class="faint">In NextDimension</small><h3 style="margin:4px 0">${bytes(use('nd').bytes)}</h3><small class="faint">${use('nd').files} files</small></div>
+        <div class="card" style="padding:14px"><small class="faint">New files go to</small><h3 style="margin:4px 0">${nd?.enabled ? 'NextDimension' : 'This server'}</h3><small class="faint">${nd?.enabled ? esc((nd.serviceName || nd.service) + ' · /' + (nd.folder || '')) : 'no storage linked'}</small></div>
+      </div>
+      <div class="card stack" style="padding:18px;gap:12px">
+        <h3 style="margin:0"><i class="fa-solid fa-cloud"></i> NextDimension</h3>
+        <p class="hint" style="margin:0">In your NextDimension dashboard, make an API key with the <b>files.read</b>, <b>files.write</b>, <b>files.delete</b> and <b>services.read</b> scopes and paste it here. Antiplex keeps its files in one folder of the service you pick.</p>
+        <div class="field-row"><div class="field"><label>NextDimension address</label><input class="input mono" data-nd="base" value="${esc(nd?.base || 'https://nextdimension.top')}"></div>
+          <div class="field"><label>API key</label><input class="input mono" type="password" autocomplete="off" data-nd="key" placeholder="${nd?.keyHint ? esc('saved (' + nd.keyHint + ') — paste a new key to change it') : 'nd_xxxxxxxxxxxx_…'}"></div></div>
+        <div><button class="btn btn-quiet btn-sm" data-nda="load"><i class="fa-solid fa-rotate"></i> Load my storage services</button></div>
+        <div class="field-row"><div class="field"><label>Storage service</label><select class="input" data-nd="service">${nd?.service ? `<option value="${esc(nd.service)}">${esc(nd.serviceName || nd.service)}</option>` : '<option value="">Load your services first</option>'}</select></div>
+          <div class="field"><label>Folder</label><input class="input mono" data-nd="folder" value="${esc(nd?.folder ?? 'antiplex')}"></div></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" data-nda="link">${nd ? 'Save and re-check' : 'Link NextDimension'}</button>
+          ${nd?.enabled ? '<button class="btn btn-quiet" data-nda="off">Stop using it</button>' : ''}${nd ? '<button class="btn btn-quiet" data-nda="remove">Remove link</button>' : ''}
+          ${nd?.enabled && use('local').files ? '<button class="btn btn-quiet" data-nda="move">Move files from this server</button>' : ''}</div>
+        ${s.migrate ? `<p class="hint" style="margin:0">${s.migrate.running ? `Moving files… ${s.migrate.done} of ${s.migrate.total}` : s.migrate.error ? 'Moving stopped: ' + esc(s.migrate.error) : `Last move: ${s.migrate.done} files${s.migrate.failed ? `, ${s.migrate.failed} failed` : ''}.`}</p>` : ''}
+        ${nd?.linkedAt ? `<p class="hint" style="margin:0">Linked ${esc(new Date(nd.linkedAt).toLocaleString())} · ${esc(nd.base)}</p>` : ''}
+      </div>
+      <div class="card stack" style="padding:18px;gap:12px;margin-top:16px">
+        <h3 style="margin:0"><i class="fa-solid fa-user-plus"></i> Sign-ups and uploads</h3>
+        <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-nd="signup"${s.signup ? ' checked' : ''}> Anyone can create an account (the sign-in page and apxc)</label>
+        <div class="field" style="max-width:240px"><label>Largest upload (MB)</label><input class="input" type="number" min="1" max="10240" data-nd="max" value="${s.maxUploadMb}"></div>
+        <div><button class="btn btn-primary" data-nda="save">Save</button></div>
+      </div>`;
+    const v = (k) => body.querySelector(`[data-nd="${k}"]`);
+    body.querySelectorAll('[data-nda]').forEach((b) => { b.onclick = async () => {
+      const a = b.dataset.nda;
+      b.classList.add('busy');
+      try {
+        if (a === 'load') {
+          const r = await axApi('api/admin/antiplex/nd/services', { method: 'POST', body: { base: v('base').value, key: v('key').value } });
+          v('service').innerHTML = r.services.length ? r.services.map((x) => `<option value="${esc(x.id)}"${x.id === nd?.service ? ' selected' : ''}>${esc(x.name)}${x.provider ? ' · ' + esc(x.provider) : ''}</option>`).join('') : '<option value="">This key can’t see any storage services</option>';
+          NX.toast(`${r.services.length} storage service${r.services.length === 1 ? '' : 's'} found`);
+        }
+        if (a === 'link') { await axApi('api/admin/antiplex/nd', { method: 'PUT', body: { base: v('base').value, key: v('key').value, service: v('service').value, folder: v('folder').value } }); NX.toast('NextDimension linked — new files go there'); return filesTab(); }
+        if (a === 'off' && await NX.confirm({ title: 'Stop using NextDimension?', body: 'New files are stored on this server again. Files already in NextDimension stay there and keep working.', ok: 'Stop using it' })) { await axApi('api/admin/antiplex/nd', { method: 'PUT', body: { enabled: false } }); return filesTab(); }
+        if (a === 'remove' && await NX.confirm({ title: 'Remove the NextDimension link?', body: 'The saved key is deleted. Files already stored in NextDimension can’t be opened until you link it again.', ok: 'Remove', danger: true })) { await axApi('api/admin/antiplex/nd', { method: 'PUT', body: { remove: true } }); return filesTab(); }
+        if (a === 'move' && await NX.confirm({ title: 'Move files to NextDimension?', body: `${use('local').files} files are copied to NextDimension and then removed from this server.`, ok: 'Move them' })) { await axApi('api/admin/antiplex/nd/migrate', { method: 'POST', body: {} }); NX.toast('Moving files…'); return filesTab(); }
+        if (a === 'save') { await axApi('api/admin/antiplex', { method: 'PUT', body: { signup: v('signup').checked, maxUploadMb: Number(v('max').value) } }); NX.toast('Saved'); }
+      } catch (e) { NX.toast(e.message, { err: true }); }
+      finally { b.classList.remove('busy'); }
+    }; });
+  }
 
   async function refreshCounts() {
     const pend = async (table) => {

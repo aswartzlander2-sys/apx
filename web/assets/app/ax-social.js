@@ -1,6 +1,6 @@
 /* Antiplex social: Feed, Explore, Saved, profiles (public / private), posts with likes, comments,
    saves and shares, 24-hour stories, notifications and requests — plus Snaps (camera, disappearing
-   snaps, streaks) and the Workspace tab (browser, terminal, files). Following is one-way (private
+   snaps, streaks). Following is one-way (private
    accounts approve followers); friends is the two-way chat friendship. */
 (function () {
   const esc = NX.esc, $ = NX.$, P = () => NX.people;
@@ -729,28 +729,4 @@
     viewingKey: () => null,
   };
 
-  /* ================= Workspace (browser, terminal, files) ================= */
-  let wsFrame = null;
-  const WS_TABS = [['home', 'fa-table-cells-large', 'Home'], ['browser', 'fa-globe', 'Browser'], ['terminal', 'fa-terminal', 'Terminal'], ['files', 'fa-folder', 'Files'], ['settings', 'fa-shield-halved', 'Security'], ['admin', 'fa-sliders', 'Server admin']];
-  NX.views.workspace = {
-    noSide: true,
-    enter(s, m, parts) {
-      const sub = WS_TABS.some((t) => t[0] === parts[1]) ? parts[1] : 'home';
-      const isAdmin = ME().platform_role === 'owner' || window.ANTIPLEX_SERVER?.session?.user?.app_metadata?.role !== 'user';
-      m.innerHTML = `<div class="ax-ws"><div class="chat-head ax-head ax-ws-tabs"><button class="icon-btn mobile-only" data-drawer aria-label="Menu"><i class="fa-solid fa-bars"></i></button><i class="fa-solid fa-terminal faint"></i><b>Workspace</b>
-        ${WS_TABS.filter((t) => t[0] !== 'admin' || isAdmin).map(([k, ic, l]) => `<button class="ax-wtab${k === sub ? ' on' : ''}" data-ws="${k}"><i class="fa-solid ${ic}"></i><span>${l}</span></button>`).join('')}</div>
-        <iframe class="ax-frame" title="Workspace" allow="clipboard-read; clipboard-write; fullscreen; camera; microphone" src="workspace/?embed=1#/${sub}"></iframe></div>`;
-      wsFrame = m.querySelector('iframe');
-      m.onclick = (e) => {
-        if (e.target.closest('[data-drawer]')) return NX.openDrawer();
-        const b = e.target.closest('[data-ws]'); if (!b) return;
-        NX.go('workspace/' + b.dataset.ws, { silent: true });
-        m.querySelectorAll('[data-ws]').forEach((x) => x.classList.toggle('on', x === b));
-        try { wsFrame.contentWindow.location.hash = '#/' + b.dataset.ws; } catch { wsFrame.src = 'workspace/?embed=1#/' + b.dataset.ws; }
-      };
-    },
-    update(parts) { const b = document.querySelector(`[data-ws="${parts[1] || 'home'}"]`); b?.click(); },
-    leave() { wsFrame = null; },
-    viewingKey: () => null,
-  };
 })();

@@ -86,7 +86,7 @@ $existing = Api @('existing')
 function Show-Welcome {
   Clear-Page
   Heading "Welcome to Antiplex v$Version" 20
-  Para 'This assistant sets up Antiplex on this computer: an isolated browser, a terminal, file storage and an admin dashboard.'
+  Para 'This assistant sets up Antiplex on this computer: your own chat and social network (messages, group chats, servers, posts, stories and snaps) that people open in a web browser or with apxc.'
   if ($existing.version) { Para "An existing installation (v$($existing.version)) was found at $($existing.installDir). It will be reinstalled; your data is kept." }
   Btn 'Next' { Show-Checks } $true; Btn 'Cancel' { Abort }
 }
@@ -130,12 +130,16 @@ function Show-Ports {
   $be = if ($existing.backendPort) { $existing.backendPort } else { 7710 }
   $fe = if ($existing.frontendPort) { $existing.frontendPort } else { 7711 }
   $script:beBox = NumBox $be; $script:feBox = NumBox $fe
-  Table @('Component', 'Port', 'Purpose') @(@('Backend', $script:beBox, 'API and relay (127.0.0.1 only)'), @('Frontend', $script:feBox, 'Web interface'))
+  Table @('Component', 'Port', 'Purpose') @(@('Backend', $script:beBox, 'API and database (127.0.0.1 only)'), @('Frontend', $script:feBox, 'Web interface'))
   Btn 'Next' {
     $a = @('validate-ports', '--backend', $script:beBox.Text, '--frontend', $script:feBox.Text); if ($script:mode -eq 'admin') { $a += '--admin' }
     $r = Api $a
     if ($r.errors.Count -gt 0) { [Windows.Forms.MessageBox]::Show(($r.errors -join "`n`n"), 'Please check the ports', 'OK', 'Error') | Out-Null; return }
-    Show-Storage
+    # Antiplex has no workspace limits to choose: keep defaults and go to the summary
+    $script:res = Api @('resources', '--mode', $script:mode)
+    $script:ramBox = NumBox 1024; $script:stBox = NumBox 8192; $script:coreBox = NumBox 1; $script:pctBox = NumBox 100
+    $script:dir = if ($script:mode -eq 'admin') { $script:res.adminInstallDir } else { $script:res.installDir }
+    Show-Confirm
   } $true
   Btn 'Back' { Show-Perms }; Btn 'Cancel' { Abort }
 }
@@ -164,8 +168,7 @@ function Show-Confirm {
   Heading 'Ready to install'
   $pm = if ($script:mode -eq 'admin') { 'Administrator' } else { 'Standard user' }
   Table @('Setting', 'Value') @(@('Backend port', $script:beBox.Text), @('Frontend port', $script:feBox.Text), @('Permission mode', $pm),
-    @('RAM allocation', "$($script:ramBox.Text) MB"), @('Storage allocation', "$($script:stBox.Text) MB"),
-    @('CPU allocation', "$($script:coreBox.Text) core(s) at $($script:pctBox.Text)%"), @('Installation destination', $script:dir))
+    @('apxc ports', '515 and 915'), @('Installation destination', $script:dir))
   Para 'Continue lets you choose a different installation folder first.'
   Btn 'Install' { Show-Progress } $true
   Btn 'Continue' { $p = Select-InstallFolder $env:LOCALAPPDATA; if ($p) { $script:dir = Join-Path $p 'Antiplex' }; Show-Confirm }

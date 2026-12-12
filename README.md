@@ -2,29 +2,26 @@
 
 <img src="web/assets/img/antiplex-wordmark.svg" alt="Antiplex" width="420">
 
-**Chat, social and your own workspace — self-hosted, in one app.**
+**Chat and social — self-hosted, in one app.**
 
 `apx` (the server) · `apxc` (the terminal client, [separate repo](https://github.com/aswartzlander2-sys/apxc))
 
 </div>
 
-Antiplex merges three things into one self-hosted server:
+Antiplex is NexChat expanded into a full social platform, on your own server:
 
 - **Social** (Instagram / Facebook / Snapchat style): a feed and Explore with photo, video and text
   posts; likes, comments, replies, saves and shares; **public or private accounts** (private accounts
   approve every follower); followers / following; 24-hour **stories**; disappearing **snaps** with
   streaks; notifications and requests.
-  **Following** (one-way) and **friends** (two-way, from chat) are separate: following shows you
-  someone's posts and stories; being friends unlocks messages and snaps.
-- **Chat** (from NexChat): **Messages** — one inbox for chats and group chats — plus servers with
-  channels, roles, invites, voice/video calls and screen sharing, reactions, replies and files.
-- **Workspace** (from Indognito): a private isolated browser, a sandboxed terminal and your files,
-  inside the app, plus the server admin console.
+  **Following** (one-way) and **friends** (two-way) are separate: following shows you someone's
+  posts and stories; being friends unlocks messages and snaps.
+- **Chat**: **Messages** — one inbox for chats and group chats — plus servers with channels, roles,
+  invites, voice/video calls and screen sharing, reactions, replies and files.
 
 Everything runs on your machine: accounts, the database (an embedded PostgreSQL — nothing to
 install), realtime, and files. Files stay on the server's disk, or go to a **NextDimension**
-storage service the Owner links in **Workspace → Server admin → Storage & sign-ups** with an
-API key. Every file request is checked by the server (DM files for the DM, private posts for
+storage service the Owner links in the **admin console → Files & sign-ups** with an API key. Every file request is checked by the server (DM files for the DM, private posts for
 approved followers, snaps only while they're being viewed, …).
 
 ## Install
@@ -38,8 +35,8 @@ T=$(gh auth token); curl -fsSL -H "Authorization: token $T" https://raw.githubus
 apx start
 ```
 
-`apx start` opens the setup wizard the first time, then starts the server. On first visit you
-create the **Owner** account. On Linux, apx asks for **sudo once** so its own runtime may open
+`apx start` opens the setup wizard the first time, then starts the server. The first visit to the
+web address shows **Create the Owner account** on the sign-in screen. On Linux, apx asks for **sudo once** so its own runtime may open
 ports **515** and **915** (for apxc) — the server never runs as root.
 
 ### `apx` commands
@@ -71,11 +68,10 @@ server config (`"apx": { "ports": [515, 915], "enabled": true }`).
 
 ```
  browser ──https──▶ frontend (Node) ──▶ backend (Node, 127.0.0.1)
-                    static app, /api /ws /m        accounts, sessions, 2FA, passkeys (SQLite)
+                    static app, /api /ws /m        accounts and sessions (SQLite)
                                                    chat + social database (PGlite / PostgreSQL + RLS)
                                                    PostgREST-style API, RPCs, realtime (WebSocket)
                                                    files: local disk or NextDimension
-                                                   workspace: terminals (bubblewrap), browser relay
  apxc ──TCP 515/915 (encrypted)──▶ apx terminal door (in the backend): server-side terminal UI
 ```
 
@@ -84,7 +80,7 @@ server config (`"apx": { "ports": [515, 915], "enabled": true }`).
 Needs Go 1.24+ and Node.js 22+.
 
 ```sh
-cd server && npm install && node scripts/patch-deps.mjs && cd ..
+cd server && npm install && cd ..
 cd cli && go build -o build/apx -ldflags "-X main.Version=$(cat ../VERSION)" . && cd ..
 ./cli/build/apx start              # or, for development:
 GNITO_CONFIG=./data/config.json node server/src/main.js

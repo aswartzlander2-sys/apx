@@ -20,7 +20,7 @@ function run(name, file) {
     children.delete(name);
     if (stopping) { if (!children.size) process.exit(0); return; }
     const quick = Date.now() - started < 5000;
-    console.error(`[gnito] ${name} exited (${sig || code}); restarting in ${quick ? 5 : 1}s`);
+    console.error(`[antiplex] ${name} exited (${sig || code}); restarting in ${quick ? 5 : 1}s`);
     setTimeout(() => run(name, file), quick ? 5000 : 1000);
   });
 }
