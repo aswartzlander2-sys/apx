@@ -11,7 +11,9 @@ package main
 
 import (
 	_ "embed"
+
 	"fmt"
+	"golang.org/x/term"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -91,8 +93,11 @@ func main() {
 		cmd = os.Args[1]
 	}
 
-
+	// "apx" on its own: the menu of every action (help text when not on a terminal)
 	if len(os.Args) < 2 {
+		if term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
+			os.Exit(cmdMenu())
+		}
 		usage()
 		return
 	}

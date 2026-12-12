@@ -17,7 +17,7 @@ const (
 	grey  = "\x1b[90m"
 )
 
-func rule() { fmt.Printf("  %s%s%s\n", grey, strings.Repeat("─", 62), reset) }
+func rule()             { fmt.Printf("  %s%s%s\n", grey, strings.Repeat("─", 62), reset) }
 func okLine(s string)   { fmt.Printf("\r\x1b[2K  %s✔%s %s\n", green, reset, s) }
 func badLine(s string)  { fmt.Printf("\r\x1b[2K  %s✘%s %s\n", bred, reset, s) }
 func warnLine(s string) { fmt.Printf("\r\x1b[2K  %s!%s %s\n", yellow, reset, s) }

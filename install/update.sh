@@ -13,8 +13,26 @@ say() { printf '  %s\n' "$*"; }
 ok()  { printf '  %s✔%s %s\n' "$G" "$N" "$*"; }
 die() { printf '\n  %s✘ %s%s\n\n' "$R" "$*" "$N" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# The Antiplex logo, shaded grey → white (plain when there's no colour terminal)
+logo() {
+  i=0
+  for l in \
+'   ██████╗             ██╗     ██╗           ██╗' \
+'  ██╔═══██╗ ███████╗ ████████╗ ╚═╝ ███████╗  ██║   ████╗   ███╗ ███╗' \
+'  ████████║ ██╔═══██╗╚═██╔═══╝ ██╗ ██╔═══██╗ ██║ ████████╗ ╚██████╔╝' \
+'  ██╔═══██║ ██║   ██║  ██║     ██║ ██║   ██║ ██║ ██╔═════╝ ██╔═══██╗' \
+'  ██║   ██║ ██║   ██║  ╚█████╗ ██║ ███████╔╝ ██║ ╚███████╗ ██║   ██║' \
+'  ╚═╝   ╚═╝ ╚═╝   ╚═╝   ╚════╝ ╚═╝ ██╔════╝  ╚═╝  ╚══════╝ ╚═╝   ╚═╝' \
+'                                   ██║' \
+'                                   ╚═╝'; do
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then v=$((130 + i * 17)); printf '  \033[38;2;%d;%d;%dm%s\033[0m\n' "$v" "$v" "$v" "$l"
+    else printf '  %s\n' "$l"; fi
+    i=$((i + 1))
+  done
+}
 
-printf '\n  %s▲ A N T I P L E X%s   %supdate%s\n\n' "$B" "$N" "$D" "$N"
+printf '\n'; logo
+printf '  %sapx update · the Antiplex server%s\n\n' "$D" "$N"
 
 token="${APX_TOKEN:-${GITHUB_TOKEN:-${GH_TOKEN:-}}}"
 [ -z "$token" ] && [ -r "$HOME/.apx/token" ] && token=$(cat "$HOME/.apx/token")

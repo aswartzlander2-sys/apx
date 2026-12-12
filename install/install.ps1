@@ -11,6 +11,22 @@
 #   $env:GITHUB_TOKEN  = "…"       needed while the repository is private (or sign in with `gh auth login`)
 
 $ErrorActionPreference = 'Stop'
+# The Antiplex logo, shaded grey to white
+$axLogo = @(
+'   ██████╗             ██╗     ██╗           ██╗',
+'  ██╔═══██╗ ███████╗ ████████╗ ╚═╝ ███████╗  ██║   ████╗   ███╗ ███╗',
+'  ████████║ ██╔═══██╗╚═██╔═══╝ ██╗ ██╔═══██╗ ██║ ████████╗ ╚██████╔╝',
+'  ██╔═══██║ ██║   ██║  ██║     ██║ ██║   ██║ ██║ ██╔═════╝ ██╔═══██╗',
+'  ██║   ██║ ██║   ██║  ╚█████╗ ██║ ███████╔╝ ██║ ╚███████╗ ██║   ██║',
+'  ╚═╝   ╚═╝ ╚═╝   ╚═╝   ╚════╝ ╚═╝ ██╔════╝  ╚═╝  ╚══════╝ ╚═╝   ╚═╝',
+'                                   ██║',
+'                                   ╚═╝')
+try { [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch {}
+Write-Host ''
+$axShade = @('DarkGray', 'DarkGray', 'DarkGray', 'Gray', 'Gray', 'Gray', 'White', 'White')
+for ($i = 0; $i -lt $axLogo.Count; $i++) { Write-Host ('  ' + $axLogo[$i]) -ForegroundColor $axShade[$i] }
+Write-Host "  apx installer · the Antiplex server" -ForegroundColor DarkGray
+Write-Host ""
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is much faster without the progress bar
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 

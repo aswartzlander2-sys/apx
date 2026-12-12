@@ -70,8 +70,13 @@ export function startApx(ctx) {
         const u = getUser(m.username);
         const good = u ? await verifyPassword(String(m.password || ''), u.pw_hash) : (await dummyVerify(String(m.password || '')), false);
         if (!good) { tries.set(ip, { n: t.n + 1, at: Date.now() }); if (u) { db.prepare('UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ?').run(u.id); audit(db, null, 'apx.login_failed', `user:${u.id}`, null, ip); } return conn.json({ op: 'auth', ok: false, message: REJECTED }); }
-        if (u.status !== 'active' || u.locked || (u.lock_until && u.lock_until > Date.now()) || (await isAdmin(u))) {
-          audit(db, u, 'apx.login_refused', `user:${u.id}`, { reason: (await isAdmin(u)) ? 'admin' : 'inactive' }, ip);
+        if (await isAdmin(u)) {
+          // the password was right, so say why (admins use the web app; apxc has no admin features)
+          audit(db, u, 'apx.login_refused', `user:${u.id}`, { reason: 'admin' }, ip);
+          return conn.json({ op: 'auth', ok: false, admin: true, message: 'Admin accounts can’t sign in with apxc. Use the web app, or create a normal account.' });
+        }
+        if (u.status !== 'active' || u.locked || (u.lock_until && u.lock_until > Date.now())) {
+          audit(db, u, 'apx.login_refused', `user:${u.id}`, { reason: 'inactive' }, ip);
           return conn.json({ op: 'auth', ok: false, message: REJECTED });
         }
         if (u.totp_enabled) { pendingTotp = u; return conn.json({ op: 'totp' }); }

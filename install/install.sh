@@ -17,6 +17,23 @@ set -eu
 
 REPO="aswartzlander2-sys/apx"
 say()  { printf '\033[1m%s\033[0m\n' "$*"; }
+# The Antiplex logo, shaded grey → white (plain when there's no colour terminal)
+logo() {
+  i=0
+  for l in \
+'   ██████╗             ██╗     ██╗           ██╗' \
+'  ██╔═══██╗ ███████╗ ████████╗ ╚═╝ ███████╗  ██║   ████╗   ███╗ ███╗' \
+'  ████████║ ██╔═══██╗╚═██╔═══╝ ██╗ ██╔═══██╗ ██║ ████████╗ ╚██████╔╝' \
+'  ██╔═══██║ ██║   ██║  ██║     ██║ ██║   ██║ ██║ ██╔═════╝ ██╔═══██╗' \
+'  ██║   ██║ ██║   ██║  ╚█████╗ ██║ ███████╔╝ ██║ ╚███████╗ ██║   ██║' \
+'  ╚═╝   ╚═╝ ╚═╝   ╚═╝   ╚════╝ ╚═╝ ██╔════╝  ╚═╝  ╚══════╝ ╚═╝   ╚═╝' \
+'                                   ██║' \
+'                                   ╚═╝'; do
+    if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then v=$((130 + i * 17)); printf '  \033[38;2;%d;%d;%dm%s\033[0m\n' "$v" "$v" "$v" "$l"
+    else printf '  %s\n' "$l"; fi
+    i=$((i + 1))
+  done
+}
 note() { printf '  %s\n' "$*"; }
 warn() { printf '\033[33m! %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
@@ -84,6 +101,7 @@ if [ -z "$VERSION" ]; then
   [ -n "$VERSION" ] || die "Couldn't read the latest version."
 fi
 
+printf '\n'; logo; printf '  \033[90mapx installer · the Antiplex server\033[0m\n\n'
 say "Installing Antiplex $VERSION for $os/$arch"
 name="apx-$os-$arch"
 asset "$name" "$tmp/apx" || die "Download failed ($name)."
