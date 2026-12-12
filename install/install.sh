@@ -67,7 +67,7 @@ asset() { # asset NAME FILE — a release file, through the API when the reposit
   url="https://github.com/$REPO/releases/download/v$VERSION/$1"
   if [ -z "$token" ]; then fetch "$url" "$2"; return; fi
   api "releases/tags/v$VERSION" "$tmp/release.json"
-  id=$(tr '{' '\n' < "$tmp/release.json" | grep "\"name\": *\"$1\"" | grep -o '"id": *[0-9]*' | head -n1 | grep -o '[0-9]*$' || true)
+  id=$(tr -d '\n\r' < "$tmp/release.json" | tr '{' '\n' | grep "\"name\": *\"$1\"" | grep -o '"id": *[0-9]*' | head -n1 | grep -o '[0-9]*$' || true)
   [ -n "$id" ] || die "Release v$VERSION has no file $1."
   if have curl; then curl -fsSL -H "Authorization: Bearer $token" -H "Accept: application/octet-stream" -o "$2" "https://api.github.com/repos/$REPO/releases/assets/$id"
   else wget -q --header="Authorization: Bearer $token" --header="Accept: application/octet-stream" -O "$2" "https://api.github.com/repos/$REPO/releases/assets/$id"; fi
