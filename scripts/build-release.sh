@@ -10,7 +10,7 @@ V=$(cat VERSION)
 out="$root/dist/v$V"
 rm -rf "$out"; mkdir -p "$out"
 
-[ -f server/node_modules/@mercuryworkshop/scramjet/package.json ] \
+[ -f server/node_modules/@electric-sql/pglite/package.json ] \
   || { echo "server/node_modules is missing: run \"cd server && npm ci\" (Node 22) first." >&2; exit 1; }
 
 echo "== apx $V"
