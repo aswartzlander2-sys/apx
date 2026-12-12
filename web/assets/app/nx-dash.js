@@ -9,8 +9,20 @@
   const P = () => NX.people;
 
   /* ---------- what's new ---------- */
-  const VERSION = '1.0';
+  const VERSION = '1.2';
   const CHANGELOG = [
+    {
+      v: '1.2', date: '2026-12-12', title: 'One app: feed, snaps and messages together',
+      items: [
+        ['fa-table-columns', 'One sidebar for everything: Feed, Explore, Snaps, Notifications, Requests, Saved, Profile and your Messages.'],
+        ['fa-user-plus', 'Following someone now asks them to be friends. Accept (or follow back) and you’re friends: you see each other’s posts, even on private accounts.'],
+        ['fa-image', 'Click a post to open it in a big window with its comments, like, share, send and save.'],
+        ['fa-download', 'Memories: save snaps for yourself, then send them later or add them to your story.'],
+        ['fa-clock-rotate-left', 'Story archive on your profile: your stories stay there after their 24 hours.'],
+        ['fa-lock', 'Private accounts post to followers at most — never to everyone.'],
+        ['fa-id-badge', 'Your profile and Settings → Profile are one: pronouns, website and public/private are there too.'],
+      ],
+    },
     {
       v: '1.0', date: '2026-12-12', title: 'Antiplex: chat and social in one place',
       items: [

@@ -815,3 +815,191 @@ begin
     end if;
   end loop;
 end $$;
+
+/* ======================= private accounts never post to everyone ======================= */
+create or replace function public.ax_private_no_public()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.visibility = 'public' and coalesce((select is_private from public.profiles where id = new.author_id), false) then
+    new.visibility := 'followers';
+  end if;
+  return new;
+end $$;
+drop trigger if exists ax_private_no_public on public.posts;
+create trigger ax_private_no_public before insert or update of visibility on public.posts
+  for each row execute function public.ax_private_no_public();
+
+-- going private also turns your "Everyone" posts into followers-only posts
+create or replace function public.ax_private_posts()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.is_private and not coalesce(old.is_private, false) then
+    update public.posts set visibility = 'followers' where author_id = new.id and visibility = 'public';
+  end if;
+  return new;
+end $$;
+drop trigger if exists ax_private_posts on public.profiles;
+create trigger ax_private_posts after update of is_private on public.profiles
+  for each row execute function public.ax_private_posts();
+
+/* ======================= memories (your saved snaps) ======================= */
+create table if not exists public.memories (
+  id          uuid primary key default gen_random_uuid(),
+  owner_id    uuid not null references public.profiles(id) on delete cascade default auth.uid(),
+  url         text not null,
+  key         text not null,
+  mime_type   text,
+  caption     text check (char_length(caption) <= 250),
+  created_at  timestamptz not null default now()
+);
+create index if not exists memories_owner on public.memories (owner_id, created_at desc);
+alter table public.memories enable row level security;
+drop policy if exists memories_own on public.memories;
+create policy memories_own on public.memories for all to authenticated
+  using (owner_id = auth.uid())
+  with check (owner_id = auth.uid() and key ~ ('^social/' || auth.uid()::text || '/'));
+grant select, insert, update, delete on public.memories to authenticated;
+
+-- your snap history with one friend (who sent what, when, opened or not — never the pictures)
+create or replace function public.snap_history(p_other uuid, p_limit int default 60)
+returns setof jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('id', s.id, 'dir', case when s.sender_id = auth.uid() then 'sent' else 'received' end,
+    'kind', case when s.mime_type like 'video/%' then 'video' else 'photo' end, 'caption_hint', s.caption is not null,
+    'created_at', s.created_at, 'opened_at', s.opened_at, 'screenshot', s.screenshot_at is not null,
+    'can_open', s.recipient_id = auth.uid() and s.opened_at is null and s.expires_at > now())
+  from public.snaps s
+  where (s.sender_id = auth.uid() and s.recipient_id = p_other) or (s.sender_id = p_other and s.recipient_id = auth.uid())
+  order by s.created_at desc limit least(greatest(coalesce(p_limit, 60), 1), 200);
+$$;
+grant execute on function public.snap_history(uuid, int) to authenticated;
+
+/* ======================= one relationship: a follow is a friend request ======================= */
+-- Following someone also asks them to be friends; accepting (or them following you back) makes you
+-- friends. Friends always see each other's posts and stories, even on private accounts.
+create or replace function public.ax_can_view_user(p_owner uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select case
+    when auth.uid() is null then false
+    when p_owner = auth.uid() then true
+    when public.nx_blocked_between(auth.uid(), p_owner) then false
+    when not coalesce((select is_private from public.profiles where id = p_owner), false) then true
+    else public.ax_follows(auth.uid(), p_owner) or public.ax_friends(auth.uid(), p_owner)
+  end;
+$$;
+
+-- internal: make me → other a request (or friends, if they already asked me)
+create or replace function public.ax_request(p_me uuid, p_other uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare
+  v_private boolean;
+  v_status text;
+begin
+  if p_other = p_me then raise exception 'You can''t follow yourself.' using errcode = '22023'; end if;
+  select is_private into v_private from public.profiles where id = p_other;
+  if not found then raise exception 'That account doesn''t exist.' using errcode = 'P0002'; end if;
+  if public.nx_blocked_between(p_me, p_other) then raise exception 'You can''t follow this account.' using errcode = '42501'; end if;
+  -- they already asked me: accept, we're friends now (and both follow each other)
+  if exists (select 1 from public.friendships where user_id = p_other and friend_id = p_me) then
+    update public.friendships set status = 'accepted' where user_id = p_other and friend_id = p_me;
+    insert into public.follows (follower_id, followee_id, status) values (p_other, p_me, 'accepted')
+      on conflict (follower_id, followee_id) do update set status = 'accepted';
+    insert into public.follows (follower_id, followee_id, status) values (p_me, p_other, 'accepted')
+      on conflict (follower_id, followee_id) do update set status = 'accepted';
+    return 'friends';
+  end if;
+  v_status := case when v_private then 'pending' else 'accepted' end;
+  insert into public.follows (follower_id, followee_id, status) values (p_me, p_other, v_status)
+    on conflict (follower_id, followee_id) do nothing;
+  insert into public.friendships (user_id, friend_id, status) values (p_me, p_other, 'pending')
+    on conflict (user_id, friend_id) do nothing;
+  return (select status from public.follows where follower_id = p_me and followee_id = p_other);
+end $$;
+
+-- internal: accept other's request to me
+create or replace function public.ax_accept(p_me uuid, p_from uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.friendships where user_id = p_from and friend_id = p_me)
+     and not exists (select 1 from public.follows where follower_id = p_from and followee_id = p_me) then
+    raise exception 'That request no longer exists.' using errcode = 'P0002';
+  end if;
+  insert into public.friendships (user_id, friend_id, status) values (p_from, p_me, 'accepted')
+    on conflict (user_id, friend_id) do update set status = 'accepted';
+  delete from public.friendships where user_id = p_me and friend_id = p_from;  -- one row per pair
+  insert into public.follows (follower_id, followee_id, status) values (p_from, p_me, 'accepted')
+    on conflict (follower_id, followee_id) do update set status = 'accepted';
+end $$;
+
+-- internal: end everything between two people (unfollow = unfriend, decline, remove)
+create or replace function public.ax_cut(p_a uuid, p_b uuid)
+returns void language sql security definer set search_path = public as $$
+  delete from public.follows where (follower_id = p_a and followee_id = p_b) or (follower_id = p_b and followee_id = p_a);
+  delete from public.friendships where (user_id = p_a and friend_id = p_b) or (user_id = p_b and friend_id = p_a);
+$$;
+revoke execute on function public.ax_request(uuid, uuid), public.ax_accept(uuid, uuid), public.ax_cut(uuid, uuid) from anon, authenticated, public;
+
+create or replace function public.follow_user(p_user uuid)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  if not public.nx_active(public.nx_uid()) then raise exception 'Your account is suspended.' using errcode = '42501'; end if;
+  return public.ax_request(public.nx_uid(), p_user);
+end $$;
+create or replace function public.unfollow_user(p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin perform public.ax_cut(public.nx_uid(), p_user); end $$;
+create or replace function public.accept_follow(p_from uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin perform public.ax_accept(public.nx_uid(), p_from); end $$;
+create or replace function public.remove_follower(p_from uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin perform public.ax_cut(public.nx_uid(), p_from); end $$;
+
+-- the chat app's friend buttons do the same thing
+create or replace function public.send_friend_request(p_username text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_other uuid;
+begin
+  if not public.nx_active(public.nx_uid()) then raise exception 'Your account is suspended.' using errcode = '42501'; end if;
+  select id into v_other from public.profiles where lower(username) = lower(btrim(regexp_replace(p_username, '^@', '')));
+  if v_other is null then raise exception 'No one has that username.' using errcode = 'P0002'; end if;
+  if exists (select 1 from public.friendships where status = 'accepted' and ((user_id = v_other and friend_id = public.nx_uid()) or (user_id = public.nx_uid() and friend_id = v_other))) then
+    raise exception 'You''re already friends.' using errcode = '23505';
+  end if;
+  perform public.ax_request(public.nx_uid(), v_other);
+  return v_other;
+end $$;
+create or replace function public.accept_friend_request(p_from uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin perform public.ax_accept(public.nx_uid(), p_from); end $$;
+create or replace function public.remove_friend(p_other uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin perform public.ax_cut(public.nx_uid(), p_other); end $$;
+
+-- one request list: everyone who asked you (follow request or friend request), once each
+create or replace function public.follow_requests()
+returns setof jsonb language sql stable security definer set search_path = public as $$
+  select public.ax_card(x.uid) || jsonb_build_object('requested_at', max(x.at))
+  from (
+    select follower_id as uid, created_at as at from public.follows where followee_id = auth.uid() and status = 'pending'
+    union all
+    select user_id, created_at from public.friendships where friend_id = auth.uid() and status = 'pending'
+  ) x
+  where not public.nx_blocked_between(auth.uid(), x.uid)
+  group by x.uid order by max(x.at) desc;
+$$;
+
+-- one notification per request (the follow one), not a second "friend request" one
+create or replace function public.ax_notify_friend()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and old.status = 'pending' and new.status = 'accepted' then
+    delete from public.notifications where user_id = new.friend_id and actor_id = new.user_id and kind in ('friend_request', 'follow_request');
+    perform public.ax_notify(new.user_id, new.friend_id, 'friend_accepted');
+  elsif tg_op = 'INSERT' and new.status = 'accepted' then
+    perform public.ax_notify(new.user_id, new.friend_id, 'friend_accepted');
+  end if;
+  return null;
+end $$;
+
+grant execute on function public.follow_user(uuid), public.unfollow_user(uuid), public.accept_follow(uuid), public.remove_follower(uuid),
+  public.send_friend_request(text), public.accept_friend_request(uuid), public.remove_friend(uuid), public.follow_requests() to authenticated;

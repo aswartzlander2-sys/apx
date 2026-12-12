@@ -340,8 +340,8 @@
     const rail = $('#rail');
     if (!rail) return;
     const r = NX.route();
-    const onHome = !r.parts[0] || r.parts[0] === 'home' || r.parts[0] === 'dm';
-    const dmN = NX.data.ready ? NX.data.dmUnreadTotal() : 0;
+    const onHome = !r.parts[0] || ['home', 'dm', 'feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps'].includes(r.parts[0]);
+    const dmN = (NX.data.ready ? NX.data.dmUnreadTotal() : 0) + (NX.ax?.unread || 0) + (NX.ax?.requests || 0) + (NX.ax?.snaps || 0);
     const servers = NX.data.ready ? NX.data.servers : NX.ls.get('nx_rail_cache:' + (NX.me?.id || ''), []);
     const activeSrv = r.parts[0] === 's' ? r.parts[1] : (page ? baseRoute.split('/')[1] : null);
     const unreadDms = NX.data.ready ? NX.data.visibleDms().filter((c) => c.unread > 0 && NX.viewing !== 'dm:' + c.id).slice(0, 4) : [];
@@ -352,14 +352,12 @@
     const lastDm = NX.data.ready ? NX.data.visibleDms()[0] : null;
     const items = [];
     const add = (key, html) => items.push({ key, html });
-    add('home', `<div class="r-item${(classic ? onDash : onHome) && !page ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn home" href="#/home" data-go="home" data-tip="${classic ? 'Home' : 'Messages'}" data-tip-pos="right"><img src="assets/img/logo.svg" alt="Home"></a>${dmN && !classic ? `<span class="count">${dmN > 99 ? '99+' : dmN}</span>` : ''}</div>`);
+    add('home', `<div class="r-item${(classic ? onDash : onHome) && !page ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn home" href="#/feed" data-go="feed" data-tip="${classic ? 'Home' : 'Home: feed, snaps and messages'}" data-tip-pos="right"><img src="assets/img/logo.svg" alt="Home"></a>${dmN && !classic ? `<span class="count">${dmN > 99 ? '99+' : dmN}</span>` : ''}</div>`);
     if (classic) {
       add('c-msg', `<div class="r-item r-classic${onHome && !onDash && !page ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn tint" href="#/home" data-go="${lastDm ? 'dm/' + esc(lastDm.id) : 'home/online'}" data-tip="Messages" data-tip-pos="right"><i class="fa-solid fa-comment-dots"></i></a>${dmN ? `<span class="count">${dmN > 99 ? '99+' : dmN}</span>` : ''}</div>`);
       add('c-ann', '<div class="r-item r-classic"><span class="r-pip"></span><a class="r-btn tint" href="#/home" data-go="home" data-anns data-tip="Announcements" data-tip-pos="right"><i class="fa-solid fa-bullhorn"></i></a></div>');
     }
-    const axItem = (key, route, icon, tip, badge) => add(key, `<div class="r-item${r.parts[0] === route || (route === 'feed' && ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests'].includes(r.parts[0])) ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn tint ax" href="#/${route}" data-go="${route}" data-tip="${tip}" data-tip-pos="right"><i class="fa-solid ${icon}"></i></a>${badge ? `<span class="count">${badge > 99 ? '99+' : badge}</span>` : ''}</div>`);
-    axItem('ax-feed', 'feed', 'fa-images', 'Feed', (NX.ax?.unread || 0) + (NX.ax?.requests || 0));
-    axItem('ax-snaps', 'snaps', 'fa-ghost', 'Snaps', NX.ax?.snaps || 0);
+    const axItem = (key, route, icon, tip, badge) => add(key, `<div class="r-item${r.parts[0] === route || (route === 'feed' && ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps'].includes(r.parts[0])) ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn tint ax" href="#/${route}" data-go="${route}" data-tip="${tip}" data-tip-pos="right"><i class="fa-solid ${icon}"></i></a>${badge ? `<span class="count">${badge > 99 ? '99+' : badge}</span>` : ''}</div>`);
     unreadDms.forEach((c) => add('udm:' + c.id, `<div class="r-item unread"><span class="r-pip"></span><a class="r-btn" href="#/dm/${esc(c.id)}" data-go="dm/${esc(c.id)}" data-tip="${esc(NX.data.dmTitle(c))}" data-tip-pos="right">${c.is_group ? '<i class="fa-solid fa-user-group"></i>' : P().avatar(c.people[0], 48, { halo: false, deco: false })}</a><span class="count">${c.unread > 99 ? '99+' : c.unread}</span></div>`));
     if (st.active) add('call', `<div class="r-item r-call"><a class="r-btn" href="#" data-call data-tip="Back to call: ${esc(st.channel?.name || '')}" data-tip-pos="right"><i class="fa-solid fa-phone-volume"></i></a></div>`);
     add('sep', '<div class="rail-sep"></div>');
@@ -542,8 +540,7 @@
     baseRoute = r.raw || 'home';
     if (a === 's' && b) show('server', r.parts, r);
     else if (a === 'dm' && b) show('dms', r.parts, r);
-    else if (['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests'].includes(a)) show('social', r.parts, r);
-    else if (a === 'snaps') show('snaps', r.parts, r);
+    else if (['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps'].includes(a)) show('home', r.parts, r);
     else show('home', r.parts, r);
     paintRail();
     closeDrawer();

@@ -37,7 +37,7 @@
   ];
 
   /* ---------- draft handling (profile, appearance and Nitro share one save) ---------- */
-  const EDIT_KEYS = ['display_name', 'bio', 'custom_status', 'accent_color', 'avatar_url', 'banner_url', 'banner_gif_url', 'theme'];
+  const EDIT_KEYS = ['display_name', 'bio', 'custom_status', 'pronouns', 'website', 'accent_color', 'avatar_url', 'banner_url', 'banner_gif_url', 'theme'];
   const DRAFT_TABS = ['profile', 'appearance', 'nitro'];
   function snapshot() {
     const me = NX.me, out = {};
@@ -71,6 +71,8 @@
     if ('display_name' in patch) patch.display_name = (patch.display_name || '').trim() || NX.me.username;
     if ('bio' in patch) patch.bio = (patch.bio || '').trim() || null;
     if ('custom_status' in patch) patch.custom_status = (patch.custom_status || '').trim() || null;
+    if ('pronouns' in patch) patch.pronouns = (patch.pronouns || '').trim() || null;
+    if ('website' in patch) patch.website = (patch.website || '').trim() || null;
     if (patch.theme?.halo_css && !P().haloCss({ theme: { dev_mode: true, halo_css: patch.theme.halo_css } })) throw new Error('That halo CSS isn’t allowed: plain declarations only, no braces or url().');
     const { error } = await window.db.from('profiles').update(patch).eq('id', NX.me.id);
     if (error) throw error;
@@ -248,13 +250,21 @@
   /* ---------- Profile ---------- */
   function profile(b) {
     const nitro = NX.me.is_nitro;
-    b.innerHTML = `<h1 class="page-title">Profile</h1><p class="lead">How you appear to everyone on Antiplex. Click your avatar or banner in the preview to change them.</p>
+    b.innerHTML = `<h1 class="page-title">Profile</h1><p class="lead">How you appear to everyone on Antiplex — in chats and on your social profile. Click your avatar or banner in the preview to change them.</p>
       <div class="two-col"><div class="stack">
         <div class="card"><div class="stack">
           <div class="field"><label>Display name</label><input class="input" maxlength="60" data-k="display_name" placeholder="${esc(NX.me.username)}"></div>
           <div class="field"><label>Custom status</label><input class="input" maxlength="128" data-k="custom_status" placeholder="What’s happening?"></div>
           <div class="field"><label>About me</label><textarea class="input" rows="4" maxlength="500" data-k="bio" placeholder="A line or two about you. Markdown isn’t needed."></textarea><span class="hint" style="text-align:right"><span data-count>0</span>/500</span></div>
+          <div class="field-row"><div class="field"><label>Pronouns</label><input class="input" maxlength="40" data-k="pronouns" placeholder="they/them"></div>
+            <div class="field"><label>Website</label><input class="input" maxlength="200" data-k="website" placeholder="example.com"></div></div>
         </div></div>
+        <div class="card"><h3><i class="fa-solid fa-user-lock"></i> Social profile</h3>
+          <p data-privtext>${NX.me.is_private ? 'Your account is <b>private</b>: only people you approve see your posts, stories, followers and following.' : 'Your account is <b>public</b>: anyone signed in can see your posts. New followers don’t need approval.'}</p>
+          <div class="row" style="flex-wrap:wrap;gap:8px">
+            <button class="btn btn-primary btn-sm" data-priv>${NX.me.is_private ? '<i class="fa-solid fa-earth-americas"></i>Make my account public' : '<i class="fa-solid fa-lock"></i>Make my account private'}</button>
+            <a class="btn btn-ghost btn-sm" href="#/u/${esc(NX.me.username)}"><i class="fa-solid fa-circle-user"></i>View my profile</a>
+            <a class="btn btn-quiet btn-sm" href="#/requests"><i class="fa-solid fa-user-clock"></i>Follow requests</a></div></div>
         <div class="card"><h3><i class="fa-solid fa-image"></i> Avatar & banner</h3><p>Square images work best for avatars. Uploads are resized and optimised automatically.</p>
           <div class="row" style="flex-wrap:wrap;gap:8px">
             <label class="btn btn-primary btn-sm"><i class="fa-solid fa-upload"></i>Change avatar<input type="file" accept="image/*" hidden data-up="avatar_url"></label>
@@ -270,6 +280,14 @@
       </div>
       <div class="sticky"><h2 class="sec-title" style="margin-top:0">Preview</h2><div class="pcard" data-preview></div></div></div>`;
     const set = (k, v) => { draft[k] = v; paintPreview(); touch(); };
+    b.querySelector('[data-priv]').onclick = async () => {
+      const to = !NX.me.is_private;
+      if (!(await NX.confirm({ title: to ? 'Make your account private?' : 'Make your account public?', body: to ? 'Only people you approve will see your posts, stories, followers and following. People who already follow you stay.' : 'Anyone signed in can see your posts. Everyone waiting on a follow request is approved.', ok: to ? 'Go private' : 'Go public' }))) return;
+      const { error } = await window.db.rpc('set_account_private', { p_private: to });
+      if (error) return NX.fail(error);
+      NX.me.is_private = to; NX.toast(to ? 'Your account is private' : 'Your account is public');
+      render();
+    };
     b.querySelectorAll('[data-k]').forEach((el) => {
       el.value = draft[el.dataset.k] || '';
       el.addEventListener('input', () => { set(el.dataset.k, el.value); if (el.dataset.k === 'bio') b.querySelector('[data-count]').textContent = el.value.length; });

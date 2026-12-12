@@ -42,7 +42,7 @@ export class ApxApp {
         { label: 'Messages' + (unreadDm ? `  (${unreadDm})` : ''), hint: 'chats and group chats', value: 'messages' },
         { label: 'Servers', hint: 'your servers and their channels', value: 'servers' },
         { label: 'Notifications' + (unreadN ? `  (${unreadN})` : ''), hint: 'likes, comments, follows', value: 'notes' },
-        { label: 'Requests' + ((reqs?.length || 0) + friendReq ? `  (${(reqs?.length || 0) + friendReq})` : ''), hint: 'follow and friend requests', value: 'requests' },
+        { label: 'Requests' + (reqs?.length ? `  (${reqs.length})` : ''), hint: 'people who want to be friends', value: 'requests' },
         { label: 'People', hint: 'search and suggestions', value: 'people' },
         { label: 'Friends', hint: 'your friends list', value: 'friends' },
         { label: 'Snaps', hint: 'snaps and streaks', value: 'snaps' },
@@ -124,7 +124,7 @@ export class ApxApp {
       if (v === 'save') await this.flash(() => this.rpc('toggle_save', { p_post: id }), p.saved ? 'Removed from saved' : 'Saved');
       if (v === 'comment') { const c = await this.t.input('Comment:', { max: 2200, hint: 'Enter to post · Esc to cancel' }); if (c && c.trim()) await this.flash(() => this.rest({ table: 'post_comments', method: 'POST', body: { post_id: id, content: c.trim() } }), 'Comment posted'); }
       if (v === 'comments') await this.commentsView(id);
-      if (v === 'share') { const c = await this.t.input('Say something (optional):', { max: 2200 }); if (c !== null) await this.flash(() => this.rpc('create_post', { p_caption: c, p_visibility: 'public', p_media: [], p_shared: id }), 'Shared'); }
+      if (v === 'share') { const c = await this.t.input('Say something (optional):', { max: 2200 }); if (c !== null) await this.flash(() => this.rpc('create_post', { p_caption: c, p_visibility: 'public', p_media: [], p_shared: id }), 'Shared'); /* a private account's share is limited to followers by the database */ }
       if (v === 'author') await this.profile(p.author.username);
       if (v === 'edit') { const c = await this.t.input('Caption:', { max: 2200, value: p.caption || '' }); if (c !== null) await this.flash(() => this.rest({ table: 'posts', method: 'PATCH', body: { caption: c, edited_at: new Date().toISOString() }, filters: [{ col: 'id', op: 'eq', val: id }] }), 'Saved'); }
       if (v === 'delete' && (await this.t.confirm('Delete this post?'))) { if (await this.flash(() => this.rest({ table: 'posts', method: 'DELETE', filters: [{ col: 'id', op: 'eq', val: id }] }).then(() => true), 'Deleted')) return 'deleted'; }
@@ -154,8 +154,9 @@ export class ApxApp {
     this.t.header('New post', 'Text posts from the terminal. Add photos and videos from the Antiplex web app.');
     const caption = await this.t.input('What’s on your mind?', { max: 2200, hint: 'Enter to continue · Esc to cancel' });
     if (caption === null || !caption.trim()) return;
+    const priv = (await this.rest({ table: 'profiles', select: 'is_private', filters: [{ col: 'id', op: 'eq', val: this.uid }], single: 'one' }))?.is_private;
     const vis = await this.t.menu('Who can see it?', [
-      { label: 'Everyone', hint: 'public (followers only, if your account is private)', value: 'public' },
+      ...(priv ? [] : [{ label: 'Everyone', hint: 'anyone signed in', value: 'public' }]),
       { label: 'Followers', hint: 'people who follow you, and friends', value: 'followers' },
       { label: 'Friends', hint: 'only your friends', value: 'friends' },
       { label: 'Only me', hint: 'a private note', value: 'only_me' },
@@ -340,28 +341,13 @@ export class ApxApp {
 
   async requests() {
     for (;;) {
-      const [follows, inbox] = await Promise.all([this.rpc('follow_requests').catch(() => []), this.rpc('nx_inbox').catch(() => ({}))]);
-      const friends = (inbox.friendships || []).filter((f) => f.status === 'pending' && f.friend_id === this.uid);
-      const sent = (inbox.friendships || []).filter((f) => f.status === 'pending' && f.user_id === this.uid);
-      const items = [
-        ...follows.map((p) => ({ label: `Follow request · ${name(p)}`, hint: at(p), value: 'f:' + p.id })),
-        ...friends.map((f) => ({ label: `Friend request · ${name(f.other)}`, hint: at(f.other), value: 'r:' + f.user_id })),
-        ...sent.map((f) => ({ label: `Sent friend request · ${name(f.other)}`, hint: 'waiting', value: 's:' + f.friend_id })),
-      ];
-      const v = await this.t.menu('Requests', items, { sub: items.length ? 'Following and friends are separate: following is one-way, friends is both ways (and unlocks messages + snaps).' : 'No requests right now.' });
+      const list = await this.rpc('follow_requests').catch(() => []);
+      const items = list.map((p) => ({ label: `${name(p)}`, hint: `${at(p)} · ${ago(p.requested_at)}`, value: p.id }));
+      const v = await this.t.menu('Requests', items, { sub: items.length ? 'Following someone asks them to be friends. Accept to be friends: you see each other’s posts and can message and snap.' : 'No one is waiting.' });
       if (v === null) return;
-      const [kind, uid] = [v.slice(0, 1), v.slice(2)];
-      if (kind === 'f') {
-        const a = await this.t.menu('Follow request', [{ label: 'Accept', value: 'y' }, { label: 'Decline', value: 'n' }]);
-        if (a === 'y') await this.flash(() => this.rpc('accept_follow', { p_from: uid }), 'Accepted');
-        if (a === 'n') await this.flash(() => this.rpc('remove_follower', { p_from: uid }), 'Declined');
-      } else if (kind === 'r') {
-        const a = await this.t.menu('Friend request', [{ label: 'Accept', value: 'y' }, { label: 'Ignore', value: 'n' }]);
-        if (a === 'y') await this.flash(() => this.rpc('accept_friend_request', { p_from: uid }), 'You’re friends now');
-        if (a === 'n') await this.flash(() => this.rpc('remove_friend', { p_other: uid }), 'Ignored');
-      } else if (kind === 's') {
-        if (await this.t.confirm('Cancel this friend request?')) await this.flash(() => this.rpc('remove_friend', { p_other: uid }), 'Cancelled');
-      }
+      const a = await this.t.menu('Request', [{ label: 'Accept', hint: 'you become friends', value: 'y' }, { label: 'Delete', value: 'n' }]);
+      if (a === 'y') await this.flash(() => this.rpc('accept_follow', { p_from: v }), 'You’re friends now');
+      if (a === 'n') await this.flash(() => this.rpc('remove_follower', { p_from: v }), 'Deleted');
     }
   }
 
@@ -414,8 +400,9 @@ export class ApxApp {
           { label: 'Edit name', value: 'ename' }, { label: 'Edit bio', value: 'ebio' }, { label: 'Edit website', value: 'eweb' });
       } else if (r.blocked) items.push({ label: 'Unblock', value: 'unblock' });
       else {
-        items.push({ label: r.following === 'accepted' ? 'Unfollow' : r.following === 'pending' ? 'Cancel follow request' : (p.is_private ? 'Request to follow' : 'Follow'), value: 'follow' });
-        items.push({ label: r.friend === 'friends' ? 'Remove friend' : r.friend === 'sent' ? 'Cancel friend request' : r.friend === 'received' ? 'Accept friend request' : 'Add friend', value: 'friend' });
+        // one relationship: following someone asks them to be friends
+        if (r.friend === 'received' || r.follows_me === 'pending') items.push({ label: 'Accept request', hint: 'you become friends', value: 'accept' });
+        items.push({ label: r.friend === 'friends' ? 'Unfriend' : r.following === 'pending' ? 'Cancel request' : r.following === 'accepted' ? 'Unfollow' : (r.follows_me === 'accepted' ? 'Follow back' : 'Follow'), hint: r.friend === 'friends' ? '' : r.following ? '' : 'also asks to be friends', value: 'follow' });
         if (r.friend === 'friends') items.push({ label: 'Message', value: 'msg' });
         if (p.can_view) items.push({ label: `Posts (${p.posts})`, value: 'posts' }, { label: 'Followers', value: 'followers' }, { label: 'Following', value: 'following' });
         if (r.follows_me === 'accepted') items.push({ label: 'Remove as follower', value: 'rmfollower' });
@@ -429,15 +416,12 @@ export class ApxApp {
         const list = await this.flash(() => this.rpc('follow_list', { p_user: p.id, p_kind: v }));
         if (list) { const u = await this.t.menu(`${at(p)} · ${v}`, list.map((x) => ({ label: name(x), hint: at(x) + (x.you_follow ? ' · ' + (x.you_follow === 'pending' ? 'requested' : 'following') : ''), value: x.username }))); if (u) await this.profile(u); }
       }
+      if (v === 'accept') await this.flash(() => this.rpc('accept_follow', { p_from: p.id }), 'You’re friends now');
       if (v === 'follow') {
-        if (r.following) await this.flash(() => this.rpc('unfollow_user', { p_user: p.id }), r.following === 'pending' ? 'Request cancelled' : 'Unfollowed');
-        else { const s = await this.flash(() => this.rpc('follow_user', { p_user: p.id })); if (s) { this.t.ok(s === 'pending' ? 'Follow request sent' : 'Following'); await sleep(650); } }
-      }
-      if (v === 'friend') {
-        if (r.friend === 'friends' && !(await this.t.confirm(`Remove ${at(p)} as a friend?`))) continue;
-        if (r.friend === 'received') await this.flash(() => this.rpc('accept_friend_request', { p_from: p.id }), 'You’re friends now');
-        else if (r.friend) await this.flash(() => this.rpc('remove_friend', { p_other: p.id }), 'Done');
-        else await this.flash(() => this.rpc('send_friend_request', { p_username: p.username }), 'Friend request sent');
+        if (r.friend === 'friends' || r.following) {
+          if (r.friend === 'friends' && !(await this.t.confirm(`Unfriend ${at(p)}? You stop following each other.`))) continue;
+          await this.flash(() => this.rpc('unfollow_user', { p_user: p.id }), r.friend === 'friends' ? 'Unfriended' : r.following === 'pending' ? 'Request cancelled' : 'Unfollowed');
+        } else { const st = await this.flash(() => this.rpc('follow_user', { p_user: p.id })); if (st) { this.t.ok(st === 'friends' ? 'You’re friends now' : st === 'pending' ? 'Request sent' : 'Following — they can follow back to be friends'); await sleep(800); } }
       }
       if (v === 'msg') { const id = await this.flash(() => this.rpc('open_dm', { p_other: p.id })); if (id) await this.chat({ kind: 'dm', id, title: name(p) }); }
       if (v === 'rmfollower' && (await this.t.confirm(`Remove ${at(p)} from your followers?`))) await this.flash(() => this.rpc('remove_follower', { p_from: p.id }), 'Removed');

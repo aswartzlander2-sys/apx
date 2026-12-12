@@ -42,6 +42,7 @@ begin
       return exists (select 1 from public.stories s where s.key = p_key and public.ax_can_view_story(s.id))
           or exists (select 1 from public.post_media m where m.key = p_key and public.ax_can_view_post(m.post_id));
     end if;
+    if p[3] = 'memory' then return false; end if;  -- only the owner (handled above)
     if p[3] = 'snap' then
       return exists (select 1 from public.snaps s where s.key = p_key and s.recipient_id = v_me and s.expires_at > now()
                      and (s.opened_at is not null and s.opened_at + make_interval(secs => s.duration_s + 30) > now()));
@@ -68,7 +69,7 @@ begin
     return false;
   end if;
   if p[1] = 'vault' then return p[2] = v_me::text; end if;
-  if p[1] = 'social' then return p[2] = v_me::text and p[3] in ('avatar', 'misc', 'post', 'story', 'snap'); end if;
+  if p[1] = 'social' then return p[2] = v_me::text and p[3] in ('avatar', 'misc', 'post', 'story', 'snap', 'memory'); end if;
   return false;
 end $$;
 

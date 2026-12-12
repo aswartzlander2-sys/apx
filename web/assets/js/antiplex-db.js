@@ -137,7 +137,8 @@
       return { data: { user: s?.user, session: s }, error: null };
     },
     async signOut(opts) {
-      if (opts?.scope !== 'local') await fetch(BASE + 'api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: HDR, body: '{}' }).catch(() => {});
+      // ends this device's session (scope 'local' in supabase-js terms = this device only)
+      await fetch(BASE + 'api/auth/logout', { method: 'POST', credentials: 'same-origin', headers: HDR, body: '{}' }).catch(() => {});
       current = null; loaded = Promise.resolve(null);
       emit('SIGNED_OUT', null);
       return { error: null };
