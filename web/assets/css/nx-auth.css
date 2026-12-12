@@ -1,0 +1,115 @@
+/* The sign-in screen: the original (pre-3.0) Antiplex look, kept on its own
+   class names (nxa-*) so the app's .field / .seg styles never leak in. */
+@import url('../vendor/fonts/nx-auth.css.local.css');
+
+.nxa {
+  --nxa-body: 'Geist', 'Instrument Sans', 'Inter', system-ui, sans-serif;
+  --nxa-spring: cubic-bezier(.34, 1.36, .64, 1);
+  --nxa-ease: cubic-bezier(.16, 1, .3, 1);
+  position: fixed; inset: 0; z-index: 10; overflow-y: auto; background: #040406;
+  font-family: var(--nxa-body); color: var(--txt-1);
+}
+
+/* ambient scene: drifting colour, grain, chat bubbles floating up */
+.nxa-night { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.nxa-orb { position: absolute; border-radius: 50%; opacity: .55; will-change: transform; }
+.nxa-orb.o1 { width: 52vmax; height: 52vmax; left: -14vmax; top: -18vmax; background: radial-gradient(circle, #6D4BFF 0%, transparent 65%); animation: nxa-drift1 26s ease-in-out infinite alternate; }
+.nxa-orb.o2 { width: 44vmax; height: 44vmax; right: -16vmax; bottom: -20vmax; background: radial-gradient(circle, #0FB9A5 0%, transparent 65%); opacity: .35; animation: nxa-drift2 32s ease-in-out infinite alternate; }
+.nxa-orb.o3 { width: 30vmax; height: 30vmax; left: 40%; top: 55%; background: radial-gradient(circle, #D9468F 0%, transparent 65%); opacity: .22; animation: nxa-drift3 22s ease-in-out infinite alternate; }
+@keyframes nxa-drift1 { to { transform: translate(18vmax, 12vmax) scale(1.15); } }
+@keyframes nxa-drift2 { to { transform: translate(-14vmax, -10vmax) scale(.9); } }
+@keyframes nxa-drift3 { to { transform: translate(-20vmax, -16vmax) scale(1.3); } }
+.nxa-grain { position: absolute; inset: -50%; opacity: .07; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); animation: nxa-grain 1.2s steps(4) infinite; }
+@keyframes nxa-grain { 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); } 75% { transform: translate(-1%, -2%); } }
+.nxa-bubbles { position: absolute; inset: 0; }
+.nxa-bub {
+  position: absolute; bottom: -60px; padding: 7px 13px; border-radius: 16px 16px 16px 5px;
+  font: 600 13px/1 var(--nxa-body); color: rgba(255, 255, 255, .75); white-space: nowrap;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .08);
+  transform: scale(var(--s, 1)); animation: nxa-rise var(--dur, 22s) linear forwards; opacity: 0;
+}
+.nxa-bub.me { border-radius: 16px 16px 5px 16px; background: rgba(124, 108, 255, .16); border-color: rgba(124, 108, 255, .25); color: #D8D2FF; }
+@keyframes nxa-rise {
+  0% { transform: translate(0, 0) scale(var(--s)); opacity: 0; }
+  8% { opacity: .9; }
+  50% { transform: translate(var(--sway), -55vh) scale(var(--s)); }
+  85% { opacity: .5; }
+  100% { transform: translate(0, -115vh) scale(var(--s)); opacity: 0; }
+}
+
+.nxa-page { position: relative; z-index: 1; min-height: 100dvh; display: grid; place-items: center; padding: 24px; }
+.nxa-card { width: 100%; max-width: 380px; animation: nxa-cardIn .8s var(--nxa-spring) backwards; }
+@keyframes nxa-cardIn { from { opacity: 0; transform: translateY(24px) scale(.96); } }
+.nxa-brand { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 26px; }
+.nxa-mark { position: relative; width: 64px; height: 64px; margin-bottom: 14px; }
+.nxa-mark::before { content: ''; position: absolute; inset: -18px; border-radius: 50%; background: radial-gradient(circle, rgba(139, 124, 255, .55), transparent 65%); animation: nxa-breathe 3.2s ease-in-out infinite; }
+.nxa-mark img { position: relative; width: 100%; height: 100%; animation: nxa-floaty 5s ease-in-out infinite; }
+@keyframes nxa-breathe { 50% { transform: scale(1.25); opacity: .55; } }
+@keyframes nxa-floaty { 50% { transform: translateY(-6px) rotate(-4deg); } }
+.nxa-brand h1 {
+  font-family: var(--f-display); font-size: 44px; font-weight: 800; letter-spacing: -.055em; line-height: 1; margin: 0;
+  background: linear-gradient(100deg, #fff 20%, #B9AEFF 45%, #7FF2E3 60%, #fff 80%); background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: nxa-sheen 7s linear infinite;
+}
+@keyframes nxa-sheen { to { background-position: -250% 0; } }
+
+.nxa-panel {
+  position: relative; padding: 18px; border-radius: 26px;
+  background: rgba(10, 10, 15, .88); border: 1px solid rgba(255, 255, 255, .06);
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .9), inset 0 1px 0 rgba(255, 255, 255, .05);
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)); transition: transform .5s var(--nxa-ease);
+}
+/* a slow rotating rim of light around the card */
+.nxa-panel::before {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: conic-gradient(from var(--nxa-rim, 0deg), transparent 0 55%, rgba(139, 124, 255, .85) 70%, rgba(45, 212, 191, .7) 80%, transparent 92%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: nxa-rim 6s linear infinite;
+}
+@property --nxa-rim { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes nxa-rim { to { --nxa-rim: 360deg; } }
+
+.nxa-seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; background: rgba(0, 0, 0, .45); border-radius: 999px; padding: 4px; margin-bottom: 16px; }
+.nxa-seg button { position: relative; z-index: 1; padding: 9px 0; font: 600 13px var(--nxa-body); background: none; border: none; border-radius: 999px; color: var(--txt-3); cursor: pointer; transition: color .24s; }
+.nxa-seg button.on { color: var(--txt-1); }
+.nxa-seg-ind { position: absolute; z-index: 0; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 999px; background: rgba(255, 255, 255, .09); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08); transition: transform .45s var(--nxa-spring); }
+.nxa-seg.up .nxa-seg-ind { transform: translateX(100%); }
+
+.nxa-form { display: flex; flex-direction: column; gap: 10px; animation: nxa-formIn .45s var(--nxa-ease) both; }
+.nxa-form.hidden { display: none; }
+@keyframes nxa-formIn { from { opacity: 0; transform: translateY(8px); } }
+.nxa-field { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 50px; border-radius: 16px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .07); transition: border-color var(--t-fast), background var(--t-fast), box-shadow var(--t-fast); }
+.nxa-field:focus-within { border-color: rgba(139, 124, 255, .7); background: rgba(124, 108, 255, .06); box-shadow: 0 0 0 4px rgba(124, 108, 255, .15), 0 0 30px -6px rgba(124, 108, 255, .5); }
+.nxa-field > i { color: var(--txt-3); width: 16px; text-align: center; transition: color var(--t-fast); }
+.nxa-field:focus-within > i { color: #B9AEFF; }
+.nxa-field input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: none; outline: none; box-shadow: none; color: var(--txt-1); font: 500 15px var(--nxa-body); }
+.nxa-field input::placeholder { color: var(--txt-3); }
+.nxa-field input:-webkit-autofill { -webkit-text-fill-color: var(--txt-1); transition: background-color 9999s; }
+.nxa-peek { background: none; border: none; color: var(--txt-3); cursor: pointer; padding: 6px; border-radius: 8px; }
+.nxa-peek:hover { color: var(--txt-1); }
+.nxa-hint { font-size: 12px; color: var(--txt-3); margin: 2px 4px; line-height: 1.5; }
+.nxa-err { font-size: 12.5px; color: #FF8A8E; margin: 0 4px; }
+.nxa-err:empty { display: none; }
+.nxa-go {
+  position: relative; overflow: hidden; height: 50px; border: none; border-radius: 16px; margin-top: 6px; cursor: pointer;
+  font: 600 15px var(--nxa-body); color: #fff;
+  background: linear-gradient(100deg, #7C6CFF, #9B6CFF 50%, #5E7BFF); box-shadow: 0 14px 30px -12px rgba(124, 108, 255, .8);
+}
+.nxa-go::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .35) 50%, transparent 70%); transform: translateX(-100%); }
+.nxa-go:hover::after { transition: transform .8s var(--nxa-ease); transform: translateX(100%); }
+.nxa-go:hover:not(:disabled) { background: linear-gradient(100deg, #8A7BFF, #A77BFF 50%, #6D88FF); }
+.nxa-go:disabled { cursor: progress; opacity: .75; }
+.nxa-go.busy { color: transparent; }
+.nxa-go.busy::before { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .35); border-top-color: #fff; animation: nxa-spin .7s linear infinite; }
+@keyframes nxa-spin { to { transform: rotate(360deg); } }
+.nxa-foot { text-align: center; font-size: 12px; color: var(--txt-3); margin-top: 18px; }
+
+@media (max-width: 420px) { .nxa-brand h1 { font-size: 40px; } }
+@media (prefers-reduced-motion: reduce) {
+  .nxa-bubbles, .nxa-grain { display: none; }
+  .nxa-orb, .nxa-mark::before, .nxa-mark img, .nxa-brand h1, .nxa-panel::before, .nxa-card, .nxa-form { animation: none; }
+}
+
+/* Single full-width sign-in pill when local signups are disabled. */
+.nxa-seg.login-only { grid-template-columns: 1fr; }
+.nxa-seg.login-only .nxa-seg-ind { width: calc(100% - 8px); }

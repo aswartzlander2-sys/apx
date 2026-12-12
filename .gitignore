@@ -1,0 +1,25 @@
+# Dependencies (restored with: cd server && npm install && node scripts/patch-deps.mjs)
+node_modules/
+
+# Build output
+cli/build/
+bin/
+
+# Runtime / data
+data/
+*.db
+*.db-wal
+*.db-shm
+*.log
+.reinit
+
+# OS / editor
+.DS_Store
+*.swp
+dist/
+
+# stray CLI build artifact
+/cli/cli
+
+# Antiplex dev
+server/node_modules/
