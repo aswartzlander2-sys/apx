@@ -25,7 +25,11 @@
   async function boot() {
     const bootEl = $('#boot');
     const { data } = await window.db.auth.getSession();
-    if (!data.session) { bootEl?.classList.add('gone'); return showAuth(); }
+    if (!data.session) {
+      const st = window.ANTIPLEX_SERVER?.setup;
+      if (st && (!st.initialized || !st.hasOwner)) { location.replace('workspace/'); return; }
+      bootEl?.classList.add('gone'); return showAuth();
+    }
     try {
       await NX.data.loadMe(data.session.user.id);
     } catch (e) {

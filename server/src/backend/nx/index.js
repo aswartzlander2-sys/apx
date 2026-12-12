@@ -116,7 +116,11 @@ export function setupAntiplex(ctx) {
     nx,
     routes(router, api) {
       nx.getUser = api.getUser;
-      router.get('/api/nx/session', async (req, res) => send(res, 200, { session: await nx.session(req), version: VERSION, signup: settings.get('antiplex.signup', true) }));
+      router.get('/api/nx/session', async (req, res) => send(res, 200, {
+        session: await nx.session(req), version: VERSION, signup: settings.get('antiplex.signup', true),
+        // a brand-new server sends visitors to first-time setup (in the workspace app)
+        setup: { initialized: !!ctx.init?.done, hasOwner: db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0 },
+      }));
 
       // Open sign-up (Admin → Sign-ups can turn it off). New accounts are regular users; whether
       // they also get the workspace tools (browser, terminal) is its own setting.

@@ -76,7 +76,11 @@ export function showLogin(mount) {
   const user = h('input', { class: 'input', autocomplete: 'username webauthn', required: true });
   const pw = h('input', { class: 'input', type: 'password', autocomplete: 'current-password', required: true });
   const err = h('div', { class: 'err', role: 'alert' });
-  const done = (r) => window.dispatchEvent(new CustomEvent('gnito:signedin', { detail: { user: r.user, limits: null } }));
+  // first-time setup finished: go to the main Antiplex app (unless this page is inside it)
+  const done = (r) => {
+    if (window.top === window) { location.href = new URL('../', location.href.split('#')[0]).href; return; }
+    window.dispatchEvent(new CustomEvent('gnito:signedin', { detail: { user: r.user, limits: null } }));
+  };
   // `password`, when present (a password or password+TOTP sign-in), unlocks the user's
   // zero-knowledge browsing history. A passkey sign-in has no password, so history stays locked.
   const afterLogin = async (password) => {
