@@ -94,19 +94,36 @@ func printAccess(in *Install) {
 	if host != "" {
 		row("On your network", fmt.Sprintf("%s://%s:%d/", scheme, host, in.Frontend))
 	}
-	p515, p915 := portOpen(515), portOpen(915)
+	apxPorts := []int{515, 915}
+	if cfg, _, err := readConfigMap(in.ConfigFile); err == nil {
+		if a, ok := cfg["apx"].(map[string]any); ok {
+			if p := portList(a["ports"]); len(p) > 0 {
+				apxPorts = p
+			}
+		}
+	}
+	open := 0
+	for _, p := range apxPorts {
+		if portOpen(p) {
+			open++
+		}
+	}
 	door := grey + "closed" + reset
 	switch {
-	case p515 && p915:
-		door = green + "ports 515 · 915 open" + reset
-	case p515 || p915:
-		door = yellow + "one of 515 · 915 open" + reset
+	case open == len(apxPorts):
+		door = green + "ports " + joinPorts(apxPorts) + " open" + reset
+	case open > 0:
+		door = yellow + "some of " + joinPorts(apxPorts) + " open" + reset
 	}
 	name := host
 	if name == "" {
 		name = "<this computer>"
 	}
-	row("Terminal", fmt.Sprintf("apxc %s   %s(%s%s)%s", name, grey, door, grey, reset))
+	cmd := "apxc " + name
+	if joinPorts(apxPorts) != "515, 915" {
+		cmd += " -p " + strconv.Itoa(apxPorts[0])
+	}
+	row("Terminal", fmt.Sprintf("%s   %s(%s%s)%s", cmd, grey, door, grey, reset))
 	row("Mode", map[string]string{"admin": "system-wide (" + in.InstallDir + ")", "user": "just you (" + in.InstallDir + ")"}[in.Mode])
 	row("Data", in.DataDir)
 	rule()

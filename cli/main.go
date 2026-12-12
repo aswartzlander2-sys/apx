@@ -75,6 +75,7 @@ Commands:
   restart      Restart the server
   status       Show the frontend URL and backend status
   tls          Encrypt the connection (apx tls --self-signed, or --off)
+  ports        See or change the ports (apx ports --web 7711 --apxc 515,915)
   re-install   Reinstall over an existing installation
   uninstall    Remove Antiplex from this machine
   logs         Show the server log (use -f to follow)
@@ -123,6 +124,8 @@ func main() {
 		code = cmdStatus()
 	case "tls":
 		code = cmdTLS(args)
+	case "ports", "port":
+		code = cmdPorts(args)
 	case "uninstall":
 		code = cmdUninstall(args)
 	case "logs":

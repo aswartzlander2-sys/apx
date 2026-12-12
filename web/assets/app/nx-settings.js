@@ -250,7 +250,9 @@
   /* ---------- Profile ---------- */
   function profile(b) {
     const nitro = NX.me.is_nitro;
-    b.innerHTML = `<h1 class="page-title">Profile</h1><p class="lead">How you appear to everyone on Antiplex — in chats and on your social profile. Click your avatar or banner in the preview to change them.</p>
+    b.innerHTML = `<h1 class="page-title">Profile</h1><p class="lead">Your profile, as others see it, and everything to change about it.</p>
+      <div class="ax-set-prof" data-axprof></div>
+      <h2 class="sec-title" style="margin-top:26px"><i class="fa-solid fa-pen"></i> Edit your profile</h2>
       <div class="two-col"><div class="stack">
         <div class="card"><div class="stack">
           <div class="field"><label>Display name</label><input class="input" maxlength="60" data-k="display_name" placeholder="${esc(NX.me.username)}"></div>
@@ -280,6 +282,7 @@
       </div>
       <div class="sticky"><h2 class="sec-title" style="margin-top:0">Preview</h2><div class="pcard" data-preview></div></div></div>`;
     const set = (k, v) => { draft[k] = v; paintPreview(); touch(); };
+    NX.ax?.embedProfile(b.querySelector('[data-axprof]'));
     b.querySelector('[data-priv]').onclick = async () => {
       const to = !NX.me.is_private;
       if (!(await NX.confirm({ title: to ? 'Make your account private?' : 'Make your account public?', body: to ? 'Only people you approve will see your posts, stories, followers and following. People who already follow you stay.' : 'Anyone signed in can see your posts. Everyone waiting on a follow request is approved.', ok: to ? 'Go private' : 'Go public' }))) return;

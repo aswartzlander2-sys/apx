@@ -345,7 +345,7 @@
     const rail = $('#rail');
     if (!rail) return;
     const r = NX.route();
-    const onHome = !r.parts[0] || ['home', 'dm', 'feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps'].includes(r.parts[0]);
+    const onHome = !r.parts[0] || ['home', 'dm', 'feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps', 'blinks'].includes(r.parts[0]);
     const dmN = (NX.data.ready ? NX.data.dmUnreadTotal() : 0) + (NX.ax?.unread || 0) + (NX.ax?.requests || 0) + (NX.ax?.snaps || 0);
     const servers = NX.data.ready ? NX.data.servers : NX.ls.get('nx_rail_cache:' + (NX.me?.id || ''), []);
     const activeSrv = r.parts[0] === 's' ? r.parts[1] : (page ? baseRoute.split('/')[1] : null);
@@ -362,7 +362,7 @@
       add('c-msg', `<div class="r-item r-classic${onHome && !onDash && !page ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn tint" href="#/home" data-go="${lastDm ? 'dm/' + esc(lastDm.id) : 'home/online'}" data-tip="Messages" data-tip-pos="right"><i class="fa-solid fa-comment-dots"></i></a>${dmN ? `<span class="count">${dmN > 99 ? '99+' : dmN}</span>` : ''}</div>`);
       add('c-ann', '<div class="r-item r-classic"><span class="r-pip"></span><a class="r-btn tint" href="#/home" data-go="home" data-anns data-tip="Announcements" data-tip-pos="right"><i class="fa-solid fa-bullhorn"></i></a></div>');
     }
-    const axItem = (key, route, icon, tip, badge) => add(key, `<div class="r-item${r.parts[0] === route || (route === 'feed' && ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps'].includes(r.parts[0])) ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn tint ax" href="#/${route}" data-go="${route}" data-tip="${tip}" data-tip-pos="right"><i class="fa-solid ${icon}"></i></a>${badge ? `<span class="count">${badge > 99 ? '99+' : badge}</span>` : ''}</div>`);
+    const axItem = (key, route, icon, tip, badge) => add(key, `<div class="r-item${r.parts[0] === route || (route === 'feed' && ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps', 'blinks'].includes(r.parts[0])) ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn tint ax" href="#/${route}" data-go="${route}" data-tip="${tip}" data-tip-pos="right"><i class="fa-solid ${icon}"></i></a>${badge ? `<span class="count">${badge > 99 ? '99+' : badge}</span>` : ''}</div>`);
     unreadDms.forEach((c) => add('udm:' + c.id, `<div class="r-item unread"><span class="r-pip"></span><a class="r-btn" href="#/dm/${esc(c.id)}" data-go="dm/${esc(c.id)}" data-tip="${esc(NX.data.dmTitle(c))}" data-tip-pos="right">${c.is_group ? '<i class="fa-solid fa-user-group"></i>' : P().avatar(c.people[0], 48, { halo: false, deco: false })}</a><span class="count">${c.unread > 99 ? '99+' : c.unread}</span></div>`));
     if (st.active) add('call', `<div class="r-item r-call"><a class="r-btn" href="#" data-call data-tip="Back to call: ${esc(st.channel?.name || '')}" data-tip-pos="right"><i class="fa-solid fa-phone-volume"></i></a></div>`);
     add('sep', '<div class="rail-sep"></div>');
@@ -537,15 +537,19 @@
     }
     if (pageName) {
       if (!current) show('home', ['home']);
+      if (pageName === 'settings' && current?.name !== 'home' && current?.name !== 'dms') { document.body.classList.remove('ax-in-server'); show('home', ['home']); }
       openPage(pageName, r);
+      NX.emit('ax-side');
       paintRail();
       return;
     }
     closePage();
     baseRoute = r.raw || 'home';
+    // one sidebar everywhere; the server icon strip only shows inside a server
+    document.body.classList.toggle('ax-in-server', a === 's' && !!b);
     if (a === 's' && b) show('server', r.parts, r);
     else if (a === 'dm' && b) show('dms', r.parts, r);
-    else if (['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps'].includes(a)) show('home', r.parts, r);
+    else if (['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps', 'blinks'].includes(a)) show('home', r.parts, r);
     else show('home', r.parts, r);
     paintRail();
     closeDrawer();
@@ -569,10 +573,12 @@
     const view = NX.views[name];
     if (!view) return NX.go('home');
     NX.viewing = null;   // messages arriving behind the page aren't being read
-    const host = NX.h('<div class="page" role="dialog" aria-modal="true"></div>');
+    // your own settings open beside the sidebar (it stays usable); admin / server settings cover the screen
+    const host = NX.h(`<div class="page${name === 'settings' ? ' ax-beside' : ''}" role="dialog" aria-modal="true"></div>`);
     document.body.appendChild(host);
     page = { name, view, host, raw: r.raw };
     view.enter(host, r.parts, r);
+    if (name === 'settings') host.classList.add('ax-beside');   // pageShell resets the class list
   }
   function closePage(swap) {
     if (!page) return;

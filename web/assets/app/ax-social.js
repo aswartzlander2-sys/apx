@@ -65,7 +65,7 @@
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${ME().id}` }, (p) => {
         refreshCounts();
         const k = p.new?.kind;
-        if (k === 'snap') NX.toast('New snap', { icon: 'fa-ghost' });
+        if (k === 'snap') NX.toast('New blink', { icon: 'fa-ghost' });
         NX.emit('ax-note', p.new);
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'snaps', filter: `recipient_id=eq.${ME().id}` }, () => { refreshCounts(); NX.emit('ax-snaps'); })
@@ -385,7 +385,7 @@
     main.onclick = (e) => { if (e.target.closest('[data-drawer]')) NX.openDrawer(); };
     const go = () => {
       if (a === 'feed') { NX.go('home', { replace: true }); return; }
-      if (a === 'snaps') return snapsPage();
+      if (a === 'snaps' || a === 'blinks') { page = 'snaps'; return snapsPage(); }
       if (a === 'explore') return explorePage(b ? decodeURIComponent(b) : '');
       if (a === 'saved') return gridPage('Saved', 'fa-bookmark', 'saved_feed', {}, 'Posts you save show up here. Only you can see them.');
       if (a === 'notifications') return notesPage();
@@ -481,9 +481,13 @@
     } catch (e) { list.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   }
 
-  async function profilePage(username) {
-    main.innerHTML = pageHead('@' + username, 'fa-circle-user') + '<div class="ax-scroll"><div class="ax-col wide ax-prof-host"><div class="ax-spin"><i class="fa-solid fa-circle-notch fa-spin"></i></div></div></div>';
-    const host = main.querySelector('.ax-prof-host');
+  // target: draw into this element instead of the main area (your profile inside Settings → Profile)
+  async function profilePage(username, target) {
+    const spin = '<div class="ax-spin"><i class="fa-solid fa-circle-notch fa-spin"></i></div>';
+    let host;
+    if (target) { target.innerHTML = `<div class="ax-prof-host">${spin}</div>`; host = target.querySelector('.ax-prof-host'); }
+    else { main.innerHTML = pageHead('@' + username, 'fa-circle-user') + `<div class="ax-scroll"><div class="ax-col wide ax-prof-host">${spin}</div></div>`; host = main.querySelector('.ax-prof-host'); }
+    const again = () => profilePage(username, target);
     let p;
     try { p = await rpc('profile_view', { p_username: username }); } catch (e) { host.innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
     if (!p) { host.innerHTML = '<div class="empty ax-empty"><div class="ico"><i class="fa-solid fa-user-slash"></i></div><h3>No one has that username</h3></div>'; return; }
@@ -547,7 +551,7 @@
           const on = r.friend === 'friends' || r.following;
           if (on) {
             const what = r.friend === 'friends' ? 'Unfriend' : r.following === 'pending' ? 'Cancel request' : 'Unfollow';
-            if (!(await NX.confirm({ title: `${what} @${p.username}?`, body: r.friend === 'friends' ? 'You stop following each other and can’t message or snap until you’re friends again.' : p.is_private ? 'Their account is private: you’d have to ask again to see their posts.' : '', ok: what, danger: r.friend === 'friends' }))) return;
+            if (!(await NX.confirm({ title: `${what} @${p.username}?`, body: r.friend === 'friends' ? 'You stop following each other and can’t message or send blinks until you’re friends again.' : p.is_private ? 'Their account is private: you’d have to ask again to see their posts.' : '', ok: what, danger: r.friend === 'friends' }))) return;
             await rpc('unfollow_user', { p_user: p.id });
           } else {
             const st = await rpc('follow_user', { p_user: p.id });
@@ -557,8 +561,8 @@
         }
         if (act === 'msg') { const id = await rpc('open_dm', { p_other: p.id }); await NX.data.loadInbox?.().catch(() => {}); return NX.go('dm/' + id); }
         if (act === 'unblock') { await db().from('blocked_users').delete().eq('user_id', ME().id).eq('blocked_id', p.id); }
-        if (act === 'edit') return NX.go('settings/profile');
-        if (act === 'story') return addStory(() => profilePage(username));
+        if (act === 'edit') { if (target) return document.querySelector('.page [data-k="display_name"]')?.focus(); return NX.go('settings/profile'); }
+        if (act === 'story') return addStory(again);
         if (act === 'privacy') {
           const to = !p.is_private;
           if (!(await NX.confirm({ title: to ? 'Make your account private?' : 'Make your account public?', body: to ? 'Only people you approve will see your posts, stories, followers and following. People who already follow you stay.' : 'Anyone signed in can see your posts. Everyone waiting on a follow request is approved.', ok: to ? 'Go private' : 'Go public' }))) return;
@@ -568,25 +572,25 @@
         if (act === 'more') {
           return NX.menu(b, [
             { label: 'Copy profile link', icon: 'fa-link', onClick: () => NX.copy(location.origin + location.pathname + '#/u/' + p.username) },
-            { label: 'Remove as follower', icon: 'fa-user-xmark', hidden: r.follows_me !== 'accepted', onClick: async () => { await rpc('remove_follower', { p_from: p.id }).catch(NX.fail); profilePage(username); } },
+            { label: 'Remove as follower', icon: 'fa-user-xmark', hidden: r.follows_me !== 'accepted', onClick: async () => { await rpc('remove_follower', { p_from: p.id }).catch(NX.fail); again(); } },
             { sep: true },
-            { label: `Block @${p.username}`, icon: 'fa-ban', danger: true, onClick: async () => { if (!(await NX.confirm({ title: `Block @${p.username}?`, body: 'They won’t see your posts or stories, can’t message you, and you both stop following each other.', ok: 'Block', danger: true }))) return; const { error } = await db().from('blocked_users').insert({ user_id: ME().id, blocked_id: p.id }); if (error) NX.fail(error); profilePage(username); } },
+            { label: `Block @${p.username}`, icon: 'fa-ban', danger: true, onClick: async () => { if (!(await NX.confirm({ title: `Block @${p.username}?`, body: 'They won’t see your posts or stories, can’t message you, and you both stop following each other.', ok: 'Block', danger: true }))) return; const { error } = await db().from('blocked_users').insert({ user_id: ME().id, blocked_id: p.id }); if (error) NX.fail(error); again(); } },
           ]);
         }
       } catch (err) { NX.fail(err); }
-      profilePage(username);
+      again();
     };
   }
 
   async function notesPage() {
     main.innerHTML = pageHead('Notifications', 'fa-heart', '<button class="btn btn-quiet btn-sm" data-readall>Mark all read</button>') + '<div class="ax-scroll"><div class="ax-col"><div class="ax-reqs"></div><div class="ax-notes"></div></div></div>';
-    const TXT = { follow: 'started following you.', follow_request: 'asked to follow you.', follow_accepted: 'accepted your follow request.', like: 'liked your post.', comment: 'commented:', comment_like: 'liked your comment.', mention: 'mentioned you:', snap: 'sent you a snap.', story_reply: 'replied to your story.', share: 'shared your post.', friend_request: 'sent you a friend request.', friend_accepted: 'accepted your friend request.' };
+    const TXT = { follow: 'started following you.', follow_request: 'asked to follow you.', follow_accepted: 'accepted your follow request.', like: 'liked your post.', comment: 'commented:', comment_like: 'liked your comment.', mention: 'mentioned you:', snap: 'sent you a blink.', story_reply: 'replied to your story.', share: 'shared your post.', friend_request: 'sent you a friend request.', friend_accepted: 'accepted your friend request.' };
     const [list, reqs] = await Promise.all([rpc('notifications_list', { p_limit: 80 }).catch(() => []), rpc('follow_requests').catch(() => [])]);
     if (reqs.length) main.querySelector('.ax-reqs').innerHTML = `<a class="ax-reqlink" href="#/requests"><span class="ax-stack">${reqs.slice(0, 2).map((x) => av(x, 32)).join('')}</span><span><b>Follow requests</b><small>${esc(reqs[0].username)}${reqs.length > 1 ? ` + ${reqs.length - 1} more` : ''}</small></span><em>${reqs.length}</em></a>`;
     const groups = { Today: [], 'This week': [], Earlier: [] };
     list.forEach((x) => { const age = Date.now() - new Date(x.created_at); (age < 86400e3 ? groups.Today : age < 7 * 86400e3 ? groups['This week'] : groups.Earlier).push(x); });
     main.querySelector('.ax-notes').innerHTML = !list.length ? '<div class="empty ax-empty"><div class="ico"><i class="fa-regular fa-heart"></i></div><h3>Nothing yet</h3><p>Likes, comments, follows and mentions show up here.</p></div>'
-      : Object.entries(groups).filter(([, v]) => v.length).map(([k, v]) => `<h4 class="ax-h4">${k}</h4>${v.map((x) => `<div class="ax-note${x.read_at ? '' : ' unread'}" data-note-go="${esc(x.post_id ? 'p/' + x.post_id : x.kind === 'snap' ? 'snaps' : x.kind === 'follow_request' ? 'requests' : x.kind.startsWith('friend') ? 'home/pending' : 'u/' + (x.actor?.username || ''))}">
+      : Object.entries(groups).filter(([, v]) => v.length).map(([k, v]) => `<h4 class="ax-h4">${k}</h4>${v.map((x) => `<div class="ax-note${x.read_at ? '' : ' unread'}" data-note-go="${esc(x.post_id ? 'p/' + x.post_id : x.kind === 'snap' ? 'blinks' : x.kind === 'follow_request' ? 'requests' : x.kind.startsWith('friend') ? 'home/pending' : 'u/' + (x.actor?.username || ''))}">
           ${av(x.actor, 40)}<div class="ax-note-txt"><a href="#/u/${esc(x.actor?.username || '')}"><b>${esc(x.actor?.username || 'someone')}</b></a> ${TXT[x.kind] || x.kind}${x.text && (x.kind === 'comment' || x.kind === 'mention') ? ` <span class="ax-q">${esc(x.text)}</span>` : ''} <small>${ago(x.created_at)}</small></div>
           ${x.thumb ? `<img class="ax-note-th" src="${esc(x.thumb)}" alt="">` : (x.kind === 'follow' || x.kind === 'follow_accepted') && x.actor ? `<button class="btn btn-sm ${x.you_follow ? 'btn-quiet' : 'btn-primary'}" data-follow="${esc(x.actor.id)}" data-state="${esc(x.you_follow || '')}">${x.you_follow === 'accepted' ? 'Following' : x.you_follow === 'pending' ? 'Requested' : 'Follow back'}</button>` : ''}</div>`).join('')}`).join('');
     main.querySelector('.ax-notes').onclick = (e) => { if (e.target.closest('a,button')) return; const r = e.target.closest('[data-note-go]'); if (r) NX.go(r.dataset.noteGo); };
@@ -602,7 +606,7 @@
       const sent = (await db().from('friendships').select('friend_id').eq('user_id', ME().id).eq('status', 'pending')).data || [];
       const sids = sent.map((x) => x.friend_id);
       const sp = sids.length ? (await db().from('profiles').select('id,username,display_name,avatar_url,accent_color').in('id', sids)).data || [] : [];
-      host.innerHTML = `<p class="faint ax-explain">Following someone asks them to be friends. When they accept (or follow you back) you’re friends: you see each other’s posts and stories — even on private accounts — and can message and snap.</p>
+      host.innerHTML = `<p class="faint ax-explain">Following someone asks them to be friends. When they accept (or follow you back) you’re friends: you see each other’s posts and stories — even on private accounts — and can message and send blinks.</p>
         <h4 class="ax-h4">Requests to you</h4>${list.length ? list.map((x) => `<div class="ax-person"><a href="#/u/${esc(x.username)}">${av(x, 40)}<span><b>${esc(nameOf(x))}</b><small>@${esc(x.username)} · ${ago(x.requested_at)}</small></span></a><button class="btn btn-sm btn-primary" data-acc="${esc(x.id)}">Accept</button><button class="btn btn-sm btn-quiet" data-dec="${esc(x.id)}">Delete</button></div>`).join('') : '<p class="faint">No one is waiting.</p>'}
         <h4 class="ax-h4">Waiting on them</h4>${sp.length ? sp.map((x) => `<div class="ax-person"><a href="#/u/${esc(x.username)}">${av(x, 40)}<span><b>${esc(nameOf(x))}</b><small>@${esc(x.username)}</small></span></a><button class="btn btn-sm btn-quiet" data-cancel="${esc(x.id)}">Cancel</button></div>`).join('') : '<p class="faint">No requests sent.</p>'}`;
     };
@@ -765,7 +769,7 @@
     host.innerHTML = `<div class="ax-home">
       <div class="ax-home-feed">
         <div class="ax-tray-host"></div>
-        <button class="ax-composer" data-compose>${av(ME(), 40)}<span>What’s on your mind, ${esc(nameOf(ME()).split(' ')[0])}?</span><i class="fa-solid fa-images"></i><i class="fa-solid fa-camera" data-hcam title="Snap"></i></button>
+        <button class="ax-composer" data-compose>${av(ME(), 40)}<span>What’s on your mind, ${esc(nameOf(ME()).split(' ')[0])}?</span><i class="fa-solid fa-images"></i><i class="fa-solid fa-camera" data-hcam title="Blinks"></i></button>
         <div class="ax-hometabs" role="tablist">
           <button data-ht="foryou"${homeTab === 'foryou' ? ' class="on"' : ''}><i class="fa-solid fa-fire"></i> For you</button>
           <button data-ht="following"${homeTab === 'following' ? ' class="on"' : ''}><i class="fa-solid fa-user-group"></i> Following</button>
@@ -775,7 +779,7 @@
       </div>
       <aside class="ax-home-side">
         <section class="ax-hcard" data-hc="dms"><header><h3><i class="fa-solid fa-paper-plane"></i> Messages</h3><span class="grow"></span><button class="icon-btn" data-h="newdm" title="New chat or group chat"><i class="fa-solid fa-pen-to-square"></i></button></header><div class="ax-hbody"></div></section>
-        <section class="ax-hcard" data-hc="snaps"><header><h3><i class="fa-solid fa-ghost"></i> Snaps</h3><span class="grow"></span><button class="icon-btn" data-h="cam" title="Open the camera"><i class="fa-solid fa-camera"></i></button></header><div class="ax-hbody"></div></section>
+        <section class="ax-hcard" data-hc="snaps"><header><h3><i class="fa-solid fa-ghost"></i> Blinks</h3><span class="grow"></span><button class="icon-btn" data-h="cam" title="Open the camera"><i class="fa-solid fa-camera"></i></button></header><div class="ax-hbody"></div></section>
         <section class="ax-hcard" data-hc="servers"><header><h3><i class="fa-solid fa-server"></i> Servers</h3><span class="grow"></span><button class="icon-btn" data-h="addsrv" title="Create or join a server"><i class="fa-solid fa-plus"></i></button></header><div class="ax-hbody"></div></section>
         <section class="ax-hcard" data-hc="people"><header><h3><i class="fa-solid fa-user-plus"></i> People to follow</h3></header><div class="ax-hbody"></div></section>
       </aside></div>`;
@@ -796,14 +800,14 @@
       host.querySelectorAll('[data-ht]').forEach((x) => x.classList.toggle('on', x === b));
       loadTab();
     };
-    host.querySelector('[data-compose]').onclick = (e) => { if (e.target.closest('[data-hcam]')) return NX.go('snaps'); composer({ onDone: () => loadTab() }); };
+    host.querySelector('[data-compose]').onclick = (e) => { if (e.target.closest('[data-hcam]')) return NX.go('blinks'); composer({ onDone: () => loadTab() }); };
     host.querySelector('.ax-home-side').onclick = async (e) => {
       const h = e.target.closest('[data-h]')?.dataset.h;
       if (h === 'newdm') return NX.newDmDialog?.();
-      if (h === 'cam') return NX.go('snaps');
+      if (h === 'cam') return NX.go('blinks');
       if (h === 'addsrv') return document.querySelector('#rail [data-add]')?.click();
       const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); return NX.go(go.dataset.go); }
-      const sn = e.target.closest('[data-snapto]'); if (sn) { if (sn.dataset.open) return openSnap(sn.dataset.open); ax.snapTo = sn.dataset.snapto; return NX.go('snaps'); }
+      const sn = e.target.closest('[data-snapto]'); if (sn) { if (sn.dataset.open) return openSnap(sn.dataset.open); ax.snapTo = sn.dataset.snapto; return NX.go('blinks'); }
     };
     loadTab();
     paintHomeSide(host);
@@ -841,15 +845,15 @@
       return `<a class="ax-hrow${unread ? ' unread' : ''}" href="#/dm/${esc(c.id)}" data-go="dm/${esc(c.id)}">${c.is_group ? '<span class="av ax-gav"><i class="fa-solid fa-user-group"></i></span>' : av(o, 38)}<span><b>${esc(title)}</b><small>${esc(String(last).slice(0, 60))}</small></span>${unread ? `<em>${c.unread > 99 ? '99+' : c.unread}</em>` : ''}</a>`;
     }).join('') + '<a class="ax-hmore" href="#/home/online" data-go="home/online">Friends & all messages</a>'
       : '<p class="faint">No chats yet. Start one with <i class="fa-solid fa-pen-to-square"></i> — pick one friend, or several for a group chat.</p>';
-    // snaps: friends to snap, with streaks; new snaps open straight away
+    // snaps: friends to snap, with streaks; new blinks open straight away
     const [inbox, friends] = await Promise.all([rpc('snap_inbox').catch(() => []), friendsList().catch(() => [])]);
     if (!host.isConnected) return;
     const by = new Map(inbox.map((x) => [x.id, x]));
     const people = [...inbox.map((x) => x), ...friends.filter((f) => !by.has(f.id))].slice(0, 12);
     card('snaps').innerHTML = people.length ? `<div class="ax-snapstrip">${people.map((f) => {
       const x = by.get(f.id), nNew = x?.unopened?.length || 0;
-      return `<button class="ax-snapf${nNew ? ' new' : ''}" data-snapto="${esc(f.id)}"${nNew ? ` data-open="${esc(x.unopened[0].id)}"` : ''} title="${nNew ? 'Open snap from ' : 'Snap '}${esc(nameOf(f))}">${av(f, 46)}<small>${esc(f.username)}</small>${x?.streak ? `<em>🔥${x.streak}</em>` : ''}</button>`;
-    }).join('')}</div>` : '<p class="faint">Snaps go to friends. Follow people — when they follow back you’re friends.</p>';
+      return `<button class="ax-snapf${nNew ? ' new' : ''}" data-snapto="${esc(f.id)}"${nNew ? ` data-open="${esc(x.unopened[0].id)}"` : ''} title="${nNew ? 'Open blink from ' : 'Blink '}${esc(nameOf(f))}">${av(f, 46)}<small>${esc(f.username)}</small>${x?.streak ? `<em>🔥${x.streak}</em>` : ''}</button>`;
+    }).join('')}</div>` : '<p class="faint">Blinks go to friends. Follow people — when they follow back you’re friends.</p>';
     // servers, Discord-style
     const servers = NX.data.ready ? NX.data.servers : [];
     card('servers').innerHTML = servers.length ? `<div class="ax-srvs">${servers.slice(0, 12).map((sv) => `<a class="ax-srv${sv.unread ? ' unread' : ''}" href="#/s/${esc(sv.id)}" data-go="s/${esc(sv.id)}" title="${esc(sv.name)}">${sv.icon_url ? `<img src="${esc(sv.icon_url)}" alt="">` : `<span>${esc(String(sv.name).split(/\s+/).map((w) => [...w][0] || '').join('').slice(0, 3).toUpperCase())}</span>`}</a>`).join('')}</div>`
@@ -858,13 +862,14 @@
     if (host.isConnected) card('people').innerHTML = sugg.length ? `<div class="ax-people">${sugg.map((x) => personRow(x)).join('')}</div>` : '<p class="faint">You’re following everyone here.</p>';
   }
 
-  const SOCIAL = ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps'];
+  const SOCIAL = ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps', 'blinks'];
   ax.isSocial = (r) => SOCIAL.includes(r);
   ax.renderMain = (m, parts) => {
     if (main !== m || !onRoute.length) { onRoute.forEach((f) => f?.()); onRoute = [NX.on('ax-snaps', () => page === 'snaps' && paintSnapSide())]; }
     main = m; render(parts);
   };
   ax.leaveMain = () => { stopCam?.(); stopCam = null; onRoute.forEach((f) => f?.()); onRoute = []; page = null; };
+  ax.embedProfile = (el) => profilePage(ME().username, el);
   ax.compose = () => composer({ onDone: () => { if (page === 'feed') render(['feed']); else NX.go('feed'); } });
 
 
@@ -873,7 +878,7 @@
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (!b || !snapSide?.contains(b)) return; snapTab = b.dataset.st; paintSnapSide(); });
   async function snapHistory(f) {
     const rows = await rpc('snap_history', { p_other: f.id }).catch(() => []);
-    const m = NX.modal({ title: `Snaps with ${nameOf(f)}`, sub: f.streak ? `🔥 ${f.streak}-day streak` : '', body: `<div class="ax-hist">${rows.map((r) => `<div class="ax-hist-row${r.can_open ? ' new' : ''}"><i class="fa-solid ${r.dir === 'sent' ? 'fa-paper-plane' : 'fa-inbox'}"></i><span><b>${r.dir === 'sent' ? 'You sent' : 'You got'} a ${r.kind}</b><small>${new Date(r.created_at).toLocaleString()}${r.opened_at ? ' · opened ' + ago(r.opened_at) : r.dir === 'sent' ? ' · not opened yet' : ''}${r.screenshot ? ' · 📸 screenshot' : ''}</small></span>${r.can_open ? `<button class="btn btn-primary btn-sm" data-open="${esc(r.id)}">Open</button>` : ''}</div>`).join('') || '<p class="faint">No snaps yet.</p>'}</div>`,
+    const m = NX.modal({ title: `Blinks with ${nameOf(f)}`, sub: f.streak ? `🔥 ${f.streak}-day blink streak` : '', body: `<div class="ax-hist">${rows.map((r) => `<div class="ax-hist-row${r.can_open ? ' new' : ''}"><i class="fa-solid ${r.dir === 'sent' ? 'fa-paper-plane' : 'fa-inbox'}"></i><span><b>${r.dir === 'sent' ? 'You sent' : 'You got'} a ${r.kind}</b><small>${new Date(r.created_at).toLocaleString()}${r.opened_at ? ' · opened ' + ago(r.opened_at) : r.dir === 'sent' ? ' · not opened yet' : ''}${r.screenshot ? ' · 📸 screenshot' : ''}</small></span>${r.can_open ? `<button class="btn btn-primary btn-sm" data-open="${esc(r.id)}">Open</button>` : ''}</div>`).join('') || '<p class="faint">No blinks yet.</p>'}</div>`,
       foot: [{ left: `<a class="btn btn-quiet btn-sm" href="#/u/${esc(f.username)}">View profile</a>` }, { label: 'Close', value: null }] });
     m.body.addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) { m.close(); openSnap(b.dataset.open); } });
     m.el.addEventListener('click', (e) => { if (e.target.closest('a[href^="#/u/"]')) m.close(); });
@@ -882,8 +887,8 @@
     const { data } = await db().from('memories').select('*').order('created_at', { ascending: false }).limit(200);
     const list = data || [];
     snapSide.innerHTML = `<div class="ax-snapcol">
-      <div class="ax-seg2"><button data-st="chats">Snaps</button><button class="on" data-st="memories">Memories</button></div>
-      <p class="faint ax-explain">Snaps you save stay here, just for you. Save one from the camera with <i class="fa-solid fa-download"></i>.</p>
+      <div class="ax-seg2"><button data-st="chats">Blinks</button><button class="on" data-st="memories">Memories</button></div>
+      <p class="faint ax-explain">Blinks you save stay here, just for you. Save one from the camera with <i class="fa-solid fa-download"></i>.</p>
       <div class="ax-mem">${list.map((m) => `<button class="ax-mem-t" data-mem="${esc(m.id)}">${/^video\//.test(m.mime_type) ? `<video src="${esc(m.url)}" muted preload="metadata"></video><i class="fa-solid fa-play"></i>` : `<img src="${esc(m.url)}" alt="" loading="lazy">`}</button>`).join('') || '<p class="faint">No memories yet.</p>'}</div></div>`;
     snapSide.querySelector('.ax-mem').onclick = (e) => { const b = e.target.closest('[data-mem]'); if (b) viewMemory(list.find((x) => x.id === b.dataset.mem)); };
   }
@@ -891,7 +896,7 @@
     const isV = /^video\//.test(mem.mime_type);
     const m = NX.modal({ title: 'Memory', sub: new Date(mem.created_at).toLocaleString(), wide: true,
       body: `<div class="ax-memview">${isV ? `<video src="${esc(mem.url)}" controls autoplay playsinline></video>` : `<img src="${esc(mem.url)}" alt="">`}${mem.caption ? `<p>${esc(mem.caption)}</p>` : ''}</div>`,
-      foot: [{ left: '<button class="btn btn-danger btn-sm" data-del>Delete</button>' }, { label: 'Add to story', value: 'story' }, { label: 'Send as snap', cls: 'btn-primary', value: 'snap', primary: true }] });
+      foot: [{ left: '<button class="btn btn-danger btn-sm" data-del>Delete</button>' }, { label: 'Add to story', value: 'story' }, { label: 'Send as a blink', cls: 'btn-primary', value: 'snap', primary: true }] });
     m.el.querySelector('[data-del]').onclick = async () => {
       if (!(await NX.confirm({ title: 'Delete this memory?', danger: true }))) return;
       await db().from('memories').delete().eq('id', mem.id);
@@ -907,7 +912,7 @@
   }
   async function sendSnapFile(file, caption, duration) {
     const friends = await friendsList();
-    if (!friends.length) { NX.toast('Snaps go to friends — add some first.', { err: true }); return false; }
+    if (!friends.length) { NX.toast('Blinks go to friends — add some first.', { err: true }); return false; }
     const pick = new Set();
     if (ax.snapTo && friends.some((f) => f.id === ax.snapTo)) pick.add(ax.snapTo);
     const body = NX.h(`<div class="ax-pick">${friends.map((f) => `<label class="ax-person"><input type="checkbox" value="${esc(f.id)}"${pick.has(f.id) ? ' checked' : ''}>${av(f, 36)}<span><b>${esc(nameOf(f))}</b><small>@${esc(f.username)}</small></span></label>`).join('')}</div>`);
@@ -930,13 +935,13 @@
     if (!snapSide?.isConnected) return;
     if (snapTab === 'memories') return paintMemories();
     snapSide.innerHTML = `<div class="ax-snapcol">
-      <div class="ax-seg2"><button class="on" data-st="chats">Snaps</button><button data-st="memories">Memories</button></div>
-      <p class="faint ax-explain">Snaps go to friends and disappear after they’re opened. 🔥 = days in a row you’ve both snapped.</p>
+      <div class="ax-seg2"><button class="on" data-st="chats">Blinks</button><button data-st="memories">Memories</button></div>
+      <p class="faint ax-explain">Blinks go to friends and disappear after they’re opened. 🔥 = days in a row you’ve both blinked.</p>
       <div class="ax-snaplist">${list.length ? list.map((s) => {
         const unopened = s.unopened?.length || 0;
-        const st = unopened ? `<b class="ax-snap-new">■ New ${s.last_kind === 'video' ? 'video' : 'snap'}${unopened > 1 ? 's (' + unopened + ')' : ''}</b>` : s.last_dir === 'sent' ? (s.last_opened ? '▷ Opened' : '► Delivered') : '□ Received';
+        const st = unopened ? `<b class="ax-snap-new">■ New ${s.last_kind === 'video' ? 'video' : 'blink'}${unopened > 1 ? 's (' + unopened + ')' : ''}</b>` : s.last_dir === 'sent' ? (s.last_opened ? '▷ Opened' : '► Delivered') : '□ Received';
         return `<button class="ax-snaprow${unopened ? ' new' : ''}" data-snap="${esc(s.id)}">${av(s, 40)}<span><b>${esc(nameOf(s))}</b><small>${st} · ${ago(s.last_at)}${s.screenshot ? ' · 📸' : ''}</small></span>${s.streak ? `<em>🔥${s.streak}</em>` : ''}</button>`;
-      }).join('') : '<p class="faint">No snaps yet. Take one!</p>'}</div></div>`;
+      }).join('') : '<p class="faint">No blinks yet. Take one!</p>'}</div></div>`;
     snapSide.querySelector('.ax-snaplist').onclick = async (e) => {
       const b = e.target.closest('[data-snap]'); if (!b) return;
       const s = list.find((x) => x.id === b.dataset.snap);
@@ -960,7 +965,7 @@
     host.innerHTML = `<div class="ax-cam">
       <video class="ax-cam-live" autoplay playsinline muted></video>
       <div class="ax-cam-shot hidden"></div>
-      <div class="ax-cam-msg hidden"><i class="fa-solid fa-camera"></i><p>Allow the camera to take snaps, or pick a photo or video.</p><button class="btn btn-primary btn-sm" data-c="file"><i class="fa-solid fa-image"></i> Choose a file</button></div>
+      <div class="ax-cam-msg hidden"><i class="fa-solid fa-camera"></i><p>Allow the camera to take blinks, or pick a photo or video.</p><button class="btn btn-primary btn-sm" data-c="file"><i class="fa-solid fa-image"></i> Choose a file</button></div>
       <div class="ax-cam-bar live">
         <button class="icon-btn" data-c="file" title="Choose a photo or video"><i class="fa-solid fa-image"></i></button>
         <button class="ax-shutter" data-c="shoot" title="Click: photo · Hold: video"><span></span></button>
@@ -1043,7 +1048,7 @@
   }
   let stopCam = null;
   async function snapsPage() {
-    main.innerHTML = pageHead('Snaps', 'fa-ghost') + '<div class="ax-scroll ax-snapsplit"><div class="ax-cam-host"></div><aside class="ax-snapside"></aside></div>';
+    main.innerHTML = pageHead('Blinks', 'fa-ghost') + '<div class="ax-scroll ax-snapsplit"><div class="ax-cam-host"></div><aside class="ax-snapside"></aside></div>';
     snapSide = main.querySelector('.ax-snapside');
     paintSnapSide();
     const host = main.querySelector('.ax-cam-host');

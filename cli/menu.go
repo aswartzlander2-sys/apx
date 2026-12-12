@@ -137,6 +137,7 @@ func cmdMenu() int {
 				{"Stop", "stop the server", "stop"},
 				{"Update", "newest apx + app, keeps everything", "update"},
 				{"Logs", "the last lines of the server log", "logs"},
+				{"Ports", "web app, apxc and backend ports", "ports"},
 				{"Turn on HTTPS", "a self-signed certificate", "tls-on"},
 				{"Turn off HTTPS", "back to plain http", "tls-off"},
 				{"Re-install", "run setup again, keeps your data", "reinstall"},
@@ -171,6 +172,9 @@ func cmdMenu() int {
 		case "logs":
 			screenHeader()
 			cmdLogs(nil)
+		case "ports":
+			screenHeader()
+			cmdPorts(nil)
 		case "tls-on":
 			screenHeader()
 			cmdTLS([]string{"--self-signed"})

@@ -1,7 +1,10 @@
 // apx: the terminal door into Antiplex. Listens on TCP 515 and 915 (configurable) for apxc, the
 // client. apxc only connects, signs in and relays keys/screen; the whole app runs here.
-// Admin accounts (the Owner, administrators, moderators, and chat staff) are never let in.
+// Everyone with an account can sign in (admins too); the terminal app has no admin features.
 import net from 'node:net';
+import http from 'node:http';
+import { EventEmitter } from 'node:events';
+import { WebSocketServer } from 'ws';
 import os from 'node:os';
 import { VERSION } from '../../lib/config.js';
 import { verifyPassword, dummyVerify, verifyTotp } from '../auth.js';
@@ -70,11 +73,6 @@ export function startApx(ctx) {
         const u = getUser(m.username);
         const good = u ? await verifyPassword(String(m.password || ''), u.pw_hash) : (await dummyVerify(String(m.password || '')), false);
         if (!good) { tries.set(ip, { n: t.n + 1, at: Date.now() }); if (u) { db.prepare('UPDATE users SET failed_logins = failed_logins + 1 WHERE id = ?').run(u.id); audit(db, null, 'apx.login_failed', `user:${u.id}`, null, ip); } return conn.json({ op: 'auth', ok: false, message: REJECTED }); }
-        if (await isAdmin(u)) {
-          // the password was right, so say why (admins use the web app; apxc has no admin features)
-          audit(db, u, 'apx.login_refused', `user:${u.id}`, { reason: 'admin' }, ip);
-          return conn.json({ op: 'auth', ok: false, admin: true, message: 'Admin accounts can’t sign in with apxc. Use the web app, or create a normal account.' });
-        }
         if (u.status !== 'active' || u.locked || (u.lock_until && u.lock_until > Date.now())) {
           audit(db, u, 'apx.login_refused', `user:${u.id}`, { reason: 'inactive' }, ip);
           return conn.json({ op: 'auth', ok: false, message: REJECTED });
@@ -108,9 +106,44 @@ export function startApx(ctx) {
     }
   }
 
+  // The same encrypted apx session can also travel inside a WebSocket (wss://host/apx), so apxc
+  // works through web proxies (vpsd, Caddy, Aegis, Cloudflare…) that only pass web traffic.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2 << 20 });
+  const webFor = (port) => {
+    const web = http.createServer((req, res) => {
+      res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' });
+      res.end('This is an apx server (Antiplex). Connect with apxc.\n');
+    });
+    web.on('upgrade', (req, socket, head) => {
+      if (!/^\/apx\/?(\?.*)?$/.test(req.url || '')) { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        // a stream-like wrapper so the same SecureConn runs over WebSocket messages
+        const stream = new EventEmitter();
+        stream.remoteAddress = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+        stream.write = (b) => { try { ws.send(b, { binary: true }); } catch { /* closed */ } return true; };
+        stream.end = () => { try { ws.close(); } catch { /* closed */ } };
+        stream.destroy = () => { try { ws.terminate(); } catch { /* closed */ } };
+        ws.on('message', (d) => stream.emit('data', Buffer.isBuffer(d) ? d : Buffer.from(d)));
+        ws.on('close', () => stream.emit('close'));
+        ws.on('error', () => stream.emit('error'));
+        handle(stream, port);
+      });
+    });
+    return web;
+  };
   const servers = [];
   for (const port of conf.ports) {
-    const srv = net.createServer((s) => handle(s, port));
+    const web = webFor(port);
+    // one port, two languages: native apx ("APX1…") or web (HTTP / WebSocket)
+    const srv = net.createServer((s) => {
+      s.once('data', (first) => {
+        s.pause();
+        s.unshift(first);
+        if (first.subarray(0, 4).toString('latin1') === 'APX1') { handle(s, port); s.resume(); }
+        else { web.emit('connection', s); s.resume(); }
+      });
+      s.on('error', () => {});
+    });
     srv.on('error', (e) => console.error(`[apx] can't listen on port ${port}: ${e.code === 'EACCES' ? 'permission denied (run "apx start" so it can allow ports below 1024 with sudo)' : e.message}`));
     srv.listen({ port, host: conf.bind, ipv6Only: false }, () => console.log(`[apx] terminal door open on port ${port} (host key ${host.fingerprint})`));
     servers.push(srv);

@@ -67,3 +67,18 @@
 /* "Add friend" and other confirm buttons: pure white/black too */
 .btn-ok { background: #fff !important; color: #000 !important; border: 1px solid #fff !important; box-shadow: none !important; }
 .btn-ok:hover:not(:disabled) { background: #000 !important; color: #fff !important; }
+
+/* one sidebar: no icon strip except inside a server */
+body:not(.ax-in-server) .app { grid-template-columns: var(--side-w) minmax(0, 1fr); }
+body:not(.ax-in-server) .app.no-side { grid-template-columns: minmax(0, 1fr); }
+body:not(.ax-in-server) .rail { display: none; }
+@media (max-width: 900px) { body:not(.ax-in-server) .drawer .rail { display: none; } }
+/* servers in the sidebar */
+.ax-srvrow { gap: 10px; }
+.ax-srvic { width: 32px; height: 32px; border-radius: 10px; background: var(--bg-4); display: grid; place-items: center; font: 800 12px var(--f-ui); color: var(--txt-1); overflow: hidden; flex: none; }
+.ax-srvic img { width: 100%; height: 100%; object-fit: cover; }
+.ax-srvrow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ax-srvrow.unread .nm { color: #fff; font-weight: 700; }
+.ax-dotu { width: 8px; height: 8px; border-radius: 50%; background: #fff; flex: none; }
+/* settings open beside the sidebar */
+@media (min-width: 901px) { .page.ax-beside { left: var(--side-w); border-left: 1px solid var(--line); } }

@@ -40,18 +40,22 @@
     // one sidebar for everything: social first, then home, friends and your messages
     const ax = NX.ax || {};
     const at = r.parts[0], me = NX.me?.username;
-    const soc = (key, route, icon, label, badge) => ({ key, html: `<a class="s-item big${(at === route.split('/')[0] && (route.split('/')[0] !== 'u' || r.parts[1] === me)) ? ' on' : ''}" href="#/${route}" data-go="${route}"><i class="fa-solid ${icon}"></i><span class="nm">${label}</span>${badge ? `<span class="count">${badge > 99 ? '99+' : badge}</span>` : ''}</a>` });
+    const soc = (key, route, icon, label, badge) => ({ key, html: `<a class="s-item big${((at === route.split('/')[0] || (route === 'blinks' && at === 'snaps')) && (route.split('/')[0] !== 'u' || r.parts[1] === me)) ? ' on' : ''}" href="#/${route}" data-go="${route}"><i class="fa-solid ${icon}"></i><span class="nm">${label}</span>${badge ? `<span class="count">${badge > 99 ? '99+' : badge}</span>` : ''}</a>` });
     const items = [
-      { key: 'ax-new', html: '<div class="ax-side-new"><button class="btn btn-primary btn-sm" data-a="post"><i class="fa-solid fa-plus"></i> New post</button><button class="btn btn-quiet btn-sm" data-a="snap" title="Snap camera"><i class="fa-solid fa-camera"></i></button></div>' },
+      { key: 'ax-new', html: '<div class="ax-side-new"><button class="btn btn-primary btn-sm" data-a="post"><i class="fa-solid fa-plus"></i> New post</button><button class="btn btn-quiet btn-sm" data-a="snap" title="Blinks camera"><i class="fa-solid fa-camera"></i></button></div>' },
       { key: 'home', html: `<a class="s-item big${onHome ? ' on' : ''}" href="#/home" data-go="home"><i class="fa-solid fa-house"></i><span class="nm">Home</span></a>` },
       soc('ax-explore', 'explore', 'fa-compass', 'Explore'),
-      soc('ax-snaps', 'snaps', 'fa-ghost', 'Snaps', ax.snaps),
+      soc('ax-snaps', 'blinks', 'fa-ghost', 'Blinks', ax.snaps),
       soc('ax-notes', 'notifications', 'fa-heart', 'Notifications', ax.unread),
       soc('ax-reqs', 'requests', 'fa-user-clock', 'Requests', ax.requests),
       soc('ax-saved', 'saved', 'fa-bookmark', 'Saved'),
-      soc('ax-me', 'u/' + me, 'fa-circle-user', 'Profile'),
+      { key: 'ax-me', html: `<a class="s-item big${at === 'settings' && (r.parts[1] || 'profile') === 'profile' ? ' on' : ''}" href="#/settings/profile" data-go="settings/profile"><i class="fa-solid fa-circle-user"></i><span class="nm">Profile</span></a>` },
+      { key: 'ax-set', html: `<a class="s-item big${at === 'settings' && r.parts[1] && r.parts[1] !== 'profile' ? ' on' : ''}" href="#/settings/account" data-go="settings/account"><i class="fa-solid fa-gear"></i><span class="nm">Settings</span></a>` },
+      ...(P().rank(NX.me) > 0 ? [{ key: 'ax-admin', html: `<a class="s-item big${at === 'admin' ? ' on' : ''}" href="#/admin" data-go="admin"><i class="fa-solid fa-shield-halved"></i><span class="nm">Admin console</span></a>` }] : []),
       { key: 'ax-sep', html: '<div class="side-sep"></div>' },
       { key: 'friends', html: `<a class="s-item big${onFriends ? ' on' : ''}" href="#/home/online" data-go="home/online"><i class="fa-solid fa-user-group"></i><span class="nm">Friends</span>${pending ? `<span class="count">${pending}</span>` : ''}</a>` },
+      { key: 'srv-sect', html: '<div class="side-sect"><span class="grow">Servers</span><button class="icon-btn" data-a="addsrv" data-tip="Create or join a server"><i class="fa-solid fa-plus"></i></button></div>' },
+      ...(D().ready ? D().servers : []).map((sv) => ({ key: 'srv:' + sv.id, html: `<a class="s-item ax-srvrow${sv.unread ? ' unread' : ''}" href="#/s/${esc(sv.id)}" data-go="s/${esc(sv.id)}"><span class="ax-srvic">${sv.icon_url ? `<img ${P().imgAttr(sv.icon_url)} alt="">` : esc(String(sv.name).split(/\s+/).map((w) => [...w][0] || '').join('').slice(0, 2).toUpperCase())}</span><span class="nm">${esc(sv.name)}</span>${sv.unread ? '<span class="ax-dotu"></span>' : ''}</a>` })),
       { key: 'sect', html: '<div class="side-sect"><span class="grow">Messages</span><button class="icon-btn" data-a="new" data-tip="New chat or group chat"><i class="fa-solid fa-plus"></i></button></div>' },
     ];
     list.forEach((c) => {
@@ -71,7 +75,8 @@
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'new') { e.preventDefault(); return NX.newDmDialog(); }
     if (a === 'post') { e.preventDefault(); return NX.ax?.compose(); }
-    if (a === 'snap') { e.preventDefault(); return NX.go('snaps'); }
+    if (a === 'snap') { e.preventDefault(); return NX.go('blinks'); }
+    if (a === 'addsrv') { e.preventDefault(); return NX.addServerDialog(); }
     if (a === 'close') { e.preventDefault(); e.stopPropagation(); return D().leaveDm(D().dm(e.target.closest('[data-cid]').dataset.cid)); }
     const go = e.target.closest('[data-go]');
     if (go) { e.preventDefault(); NX.go(go.dataset.go); }
@@ -463,7 +468,9 @@
     offs = [
       NX.on('dms', () => { paintSide(); watchCalls(); }),
       NX.on('ax-counts', () => paintSide()),
-      NX.on('route', () => paintSide()),
+      NX.on('servers', () => paintSide()),
+      NX.on('unread', () => paintSide()),
+      NX.on('ax-side', () => paintSide()),
       NX.on('friends', () => { paintSide(); if (main?.querySelector('#homeList')) { paintFriends(); paintAside(); main.querySelectorAll('.fr-bar [data-t="pending"]').forEach((b) => { b.innerHTML = 'Pending' + pendingBadge(); }); } }),
       NX.on('presence', NX.debounce(() => { if (main?.querySelector('#homeList') && (tab === 'online' || tab === 'all')) paintFriends(); if (main?.querySelector('#homeAside')) paintAside(); }, 300)),
       NX.on('blocked', () => { if (tab === 'blocked') paintFriends(); }),

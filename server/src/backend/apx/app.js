@@ -45,7 +45,7 @@ export class ApxApp {
         { label: 'Requests' + (reqs?.length ? `  (${reqs.length})` : ''), hint: 'people who want to be friends', value: 'requests' },
         { label: 'People', hint: 'search and suggestions', value: 'people' },
         { label: 'Friends', hint: 'your friends list', value: 'friends' },
-        { label: 'Snaps', hint: 'snaps and streaks', value: 'snaps' },
+        { label: 'Blinks', hint: 'blinks and streaks', value: 'snaps' },
         { label: 'My profile', hint: at(me), value: 'me' },
         { label: me?.is_private ? 'Account: Private' : 'Account: Public', hint: me?.is_private ? 'only approved followers see your posts' : 'anyone can see your posts', value: 'privacy' },
         { label: 'Sign out', hint: '', value: 'quit' },
@@ -324,7 +324,7 @@ export class ApxApp {
 
   /* ================= notifications / requests ================= */
   async notifications() {
-    const TXT = { follow: 'started following you', follow_request: 'asked to follow you', follow_accepted: 'accepted your follow request', like: 'liked your post', comment: 'commented', comment_like: 'liked your comment', mention: 'mentioned you', snap: 'sent you a snap', story_reply: 'replied to your story', share: 'shared your post', friend_request: 'sent you a friend request', friend_accepted: 'accepted your friend request' };
+    const TXT = { follow: 'started following you', follow_request: 'asked to follow you', follow_accepted: 'accepted your follow request', like: 'liked your post', comment: 'commented', comment_like: 'liked your comment', mention: 'mentioned you', snap: 'sent you a blink', story_reply: 'replied to your story', share: 'shared your post', friend_request: 'sent you a friend request', friend_accepted: 'accepted your friend request' };
     let list = await this.flash(() => this.rpc('notifications_list', { p_limit: 80 }));
     if (!list) return;
     this.rpc('notifications_read').catch(() => {});
@@ -343,7 +343,7 @@ export class ApxApp {
     for (;;) {
       const list = await this.rpc('follow_requests').catch(() => []);
       const items = list.map((p) => ({ label: `${name(p)}`, hint: `${at(p)} · ${ago(p.requested_at)}`, value: p.id }));
-      const v = await this.t.menu('Requests', items, { sub: items.length ? 'Following someone asks them to be friends. Accept to be friends: you see each other’s posts and can message and snap.' : 'No one is waiting.' });
+      const v = await this.t.menu('Requests', items, { sub: items.length ? 'Following someone asks them to be friends. Accept to be friends: you see each other’s posts and can message and send blinks.' : 'No one is waiting.' });
       if (v === null) return;
       const a = await this.t.menu('Request', [{ label: 'Accept', hint: 'you become friends', value: 'y' }, { label: 'Delete', value: 'n' }]);
       if (a === 'y') await this.flash(() => this.rpc('accept_follow', { p_from: v }), 'You’re friends now');
@@ -444,8 +444,8 @@ export class ApxApp {
     for (;;) {
       const list = await this.flash(() => this.rpc('snap_inbox'));
       if (!list) return;
-      const items = list.map((s) => ({ label: `${s.unopened?.length ? '■ ' : '□ '}${name(s)}${s.streak ? `  🔥${s.streak}` : ''}`, hint: `${s.unopened?.length ? s.unopened.length + ' new · ' : ''}${s.last_dir === 'sent' ? (s.last_opened ? 'opened' : 'delivered') : (s.last_opened ? 'received' : 'new snap')}${s.screenshot ? ' · screenshot' : ''} · ${ago(s.last_at)}`, value: s.id }));
-      const v = await this.t.menu('Snaps', items, { sub: 'Snaps are photos and videos — open them in the Antiplex web app. Streaks count days you both snapped.' });
+      const items = list.map((s) => ({ label: `${s.unopened?.length ? '■ ' : '□ '}${name(s)}${s.streak ? `  🔥${s.streak}` : ''}`, hint: `${s.unopened?.length ? s.unopened.length + ' new · ' : ''}${s.last_dir === 'sent' ? (s.last_opened ? 'opened' : 'delivered') : (s.last_opened ? 'received' : 'new blink')}${s.screenshot ? ' · screenshot' : ''} · ${ago(s.last_at)}`, value: s.id }));
+      const v = await this.t.menu('Blinks', items, { sub: 'Blinks are photos and videos — open them in the web app. Streaks count days you both blinked.' });
       if (v === null) return;
       const s = list.find((x) => x.id === v);
       await this.profile(s.username);

@@ -35,7 +35,7 @@ export class SecureConn {
   constructor(sock, host, { onReady, onFrame, onClose }) {
     this.sock = sock; this.host = host; this.onFrame = onFrame; this.onClose = onClose; this.onReady = onReady;
     this.buf = Buffer.alloc(0); this.ready = false; this.sendN = 0n; this.recvN = 0n; this.closed = false;
-    sock.setNoDelay(true);
+    sock.setNoDelay?.(true);
     sock.on('data', (d) => { this.buf = Buffer.concat([this.buf, d]); try { this.#pump(); } catch (e) { this.close(); } });
     sock.on('close', () => this.#closed());
     sock.on('error', () => this.#closed());
