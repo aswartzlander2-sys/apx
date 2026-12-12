@@ -43,7 +43,7 @@
     const soc = (key, route, icon, label, badge) => ({ key, html: `<a class="s-item big${(at === route.split('/')[0] && (route.split('/')[0] !== 'u' || r.parts[1] === me)) ? ' on' : ''}" href="#/${route}" data-go="${route}"><i class="fa-solid ${icon}"></i><span class="nm">${label}</span>${badge ? `<span class="count">${badge > 99 ? '99+' : badge}</span>` : ''}</a>` });
     const items = [
       { key: 'ax-new', html: '<div class="ax-side-new"><button class="btn btn-primary btn-sm" data-a="post"><i class="fa-solid fa-plus"></i> New post</button><button class="btn btn-quiet btn-sm" data-a="snap" title="Snap camera"><i class="fa-solid fa-camera"></i></button></div>' },
-      soc('ax-feed', 'feed', 'fa-images', 'Feed'),
+      { key: 'home', html: `<a class="s-item big${onHome ? ' on' : ''}" href="#/home" data-go="home"><i class="fa-solid fa-house"></i><span class="nm">Home</span></a>` },
       soc('ax-explore', 'explore', 'fa-compass', 'Explore'),
       soc('ax-snaps', 'snaps', 'fa-ghost', 'Snaps', ax.snaps),
       soc('ax-notes', 'notifications', 'fa-heart', 'Notifications', ax.unread),
@@ -51,7 +51,6 @@
       soc('ax-saved', 'saved', 'fa-bookmark', 'Saved'),
       soc('ax-me', 'u/' + me, 'fa-circle-user', 'Profile'),
       { key: 'ax-sep', html: '<div class="side-sep"></div>' },
-      { key: 'home', html: `<a class="s-item big${onHome ? ' on' : ''}" href="#/home" data-go="home"><i class="fa-solid fa-house"></i><span class="nm">Home</span></a>` },
       { key: 'friends', html: `<a class="s-item big${onFriends ? ' on' : ''}" href="#/home/online" data-go="home/online"><i class="fa-solid fa-user-group"></i><span class="nm">Friends</span>${pending ? `<span class="count">${pending}</span>` : ''}</a>` },
       { key: 'sect', html: '<div class="side-sect"><span class="grow">Messages</span><button class="icon-btn" data-a="new" data-tip="New chat or group chat"><i class="fa-solid fa-plus"></i></button></div>' },
     ];

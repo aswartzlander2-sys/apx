@@ -107,37 +107,6 @@ func stopServer(in *Install) {
 	_ = os.Remove(pidFile(in))
 }
 
-func printAccess(in *Install) {
-	ok, ver := healthy(in.Frontend)
-	scheme := "http"
-	if cfg, _, err := readConfigMap(in.ConfigFile); err == nil {
-		if tls, isMap := cfg["tls"].(map[string]any); isMap {
-			if m, _ := tls["mode"].(string); m == "files" {
-				scheme = "https"
-			}
-		}
-	}
-	fmt.Printf("  %sFrontend%s   %s://localhost:%d/\n", bold, reset, scheme, in.Frontend)
-	if host, err := os.Hostname(); err == nil {
-		fmt.Printf("             %s://%s:%d/  (from other devices on your network, if your firewall allows it)\n", scheme, host, in.Frontend)
-	}
-	if ok {
-		fmt.Printf("  %sBackend%s    %srunning%s on 127.0.0.1:%d (v%s)\n", bold, reset, green, reset, in.Backend, ver)
-	} else {
-		fmt.Printf("  %sBackend%s    %snot responding%s (port %d) — run \"apx logs\"\n", bold, reset, red, reset, in.Backend)
-	}
-	fmt.Printf("  %sData%s       %s\n", bold, reset, in.DataDir)
-	if scheme == "http" {
-		fmt.Println()
-		fmt.Printf("  %s⚠ The connection is not encrypted (http).%s Anyone on the network path can read\n", red, reset)
-		fmt.Println("    sign-ins and data. If this is reachable beyond localhost, put Antiplex behind")
-		fmt.Println("    HTTPS (a reverse proxy) or run \"apx tls --self-signed\" for a quick certificate.")
-	}
-	fmt.Println()
-	fmt.Println("  Open the frontend URL in a browser. The first visit finishes initialization,")
-	fmt.Println("  then asks you to create the Owner account. Stop the server with \"apx stop\".")
-}
-
 func cmdStart(args []string, reinstall bool) int {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
 	tui := fs.Bool("tui", false, "")
@@ -146,12 +115,10 @@ func cmdStart(args []string, reinstall bool) int {
 	}
 	in, err := loadInstall()
 	if err == nil && !reinstall {
-		fmt.Printf("%sStarting Antiplex %s…%s\n", dim, in.Version, reset)
-		if err := startServer(in); err != nil {
-			fmt.Printf("%s✗ %v%s\n", red, err, reset)
+		screenHeader()
+		if err := spin("Starting Antiplex "+in.Version+"…", "Antiplex started", func() error { return startServer(in) }); err != nil {
 			return 1
 		}
-		fmt.Printf("%sAntiplex is running.%s\n\n", green, reset)
 		printAccess(in)
 		return 0
 	}
@@ -162,34 +129,16 @@ func cmdStart(args []string, reinstall bool) int {
 }
 
 func cmdRestart(args []string) int {
-	fs := flag.NewFlagSet("restart", flag.ContinueOnError)
-	reinit := fs.Bool("reinit", false, "replay initialization on restart (keeps accounts and files)")
-	if err := fs.Parse(args); err != nil {
-		return 2
-	}
 	in, err := loadInstall()
 	if err != nil {
 		fmt.Println("Antiplex is not installed. Run \"apx start\" to set it up.")
 		return 1
 	}
-	fmt.Printf("%sStopping Antiplex…%s\n", dim, reset)
-	stopServer(in)
-	if *reinit {
-		// The backend deletes this marker on boot and replays initialization. Accounts, workspaces
-		// and limits are kept; only the setup animation and the idempotent setup tasks run again.
-		marker := filepath.Join(in.DataDir, ".reinit")
-		if err := os.WriteFile(marker, []byte(time.Now().Format(time.RFC3339)), 0o600); err != nil {
-			fmt.Printf("%s✗ Could not request re-initialization: %v%s\n", red, err, reset)
-			return 1
-		}
-		fmt.Printf("%sRe-initialization requested — the setup sequence will replay (your accounts are kept).%s\n", yellow, reset)
-	}
-	fmt.Printf("%sStarting Antiplex…%s\n", dim, reset)
-	if err := startServer(in); err != nil {
-		fmt.Printf("%s✗ %v%s\n", red, err, reset)
+	screenHeader()
+	_ = spin("Stopping Antiplex…", "Stopped", func() error { stopServer(in); return nil })
+	if err := spin("Starting Antiplex "+in.Version+"…", "Antiplex started", func() error { return startServer(in) }); err != nil {
 		return 1
 	}
-	fmt.Printf("%sAntiplex restarted.%s\n\n", green, reset)
 	printAccess(in)
 	return 0
 }
@@ -200,8 +149,7 @@ func cmdStop() int {
 		fmt.Println("Antiplex is not installed.")
 		return 1
 	}
-	stopServer(in)
-	fmt.Println("Antiplex stopped.")
+	_ = spin("Stopping Antiplex…", "Antiplex stopped", func() error { stopServer(in); return nil })
 	return 0
 }
 
@@ -211,7 +159,7 @@ func cmdStatus() int {
 		fmt.Println("Antiplex is not installed. Run \"apx start\" to set it up.")
 		return 1
 	}
-	fmt.Printf("%sAntiplex %s%s (%s install at %s)\n\n", bold, in.Version, reset, in.Mode, in.InstallDir)
+	printBanner()
 	printAccess(in)
 	return 0
 }

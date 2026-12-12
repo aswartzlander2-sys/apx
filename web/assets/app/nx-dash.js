@@ -9,8 +9,17 @@
   const P = () => NX.people;
 
   /* ---------- what's new ---------- */
-  const VERSION = '1.2';
+  const VERSION = '1.3';
   const CHANGELOG = [
+    {
+      v: '1.3', date: '2026-12-12', title: 'Home is your feed',
+      items: [
+        ['fa-house', 'Home keeps your greeting, clock and weather, with For you, Following and Explore right below.'],
+        ['fa-paper-plane', 'Messages, Snaps (tap a friend to snap them) and your servers sit next to the feed.'],
+        ['fa-table-cells', 'A new loading screen: the squares settle while Antiplex gets ready.'],
+        ['fa-terminal', 'apx start / restart / status have a new look, and one script updates everything.'],
+      ],
+    },
     {
       v: '1.2', date: '2026-12-12', title: 'One app: feed, snaps and messages together',
       items: [
@@ -91,19 +100,13 @@
         </div>
         <div class="dash-wx"></div>
       </section>
-      <section class="dash-servers"><div class="ds-head"><h2><i class="fa-solid fa-server"></i>Your servers<span class="ds-n"></span></h2><span class="grow"></span>
-        <button class="btn btn-ghost btn-sm" data-f="join"><i class="fa-solid fa-right-to-bracket"></i>Join</button><button class="btn btn-primary btn-sm" data-f="create"><i class="fa-solid fa-plus"></i>Create</button></div>
-        <div class="ds-row"></div></section>
-      <div class="dash-grid">
-        <section class="dash-card dc-active"><h2><i class="fa-solid fa-signal"></i>Active now</h2><div class="dc-body"></div></section>
-        <section class="dash-card dc-news"><h2><i class="fa-solid fa-wand-magic-sparkles"></i>What’s new<span class="grow"></span><span class="ver">v${VERSION}</span></h2><div class="dc-body"></div></section>
-      </div>
-
+      <div class="ax-home-host"></div>
     </div>`;
     el.querySelector('.dash').addEventListener('click', onClick);
     clearInterval(tick);
     tick = setInterval(() => { if (!host?.isConnected) { clearInterval(tick); tick = null; return; } paintClock(); }, 1000);
-    paintClock(); paintChips(); paintActive(); paintNews(); paintServers();
+    paintClock(); paintChips();
+    NX.ax?.mountHome(el.querySelector('.ax-home-host'));   // feed, messages, snaps and servers below the hero
     NX.weather.mount(el.querySelector('.dash'));
     (anns ? Promise.resolve(anns) : loadAnns()).then(paintAnns);
     NX.ls.set('nx_seen_ver', VERSION);
@@ -158,6 +161,7 @@
     if (list.length) setTimeout(markSeen, 1500);
   }
   function paintActive() {
+    if (!$d('.dc-active')) return;
     const el = $d('.dc-active .dc-body');
     if (!el) return;
     const live = window.Voice?.live?.() || new Map();
@@ -171,6 +175,7 @@
     NX.patch(el, items);   // in place: avatars keep their element
   }
   function paintNews() {
+    if (!$d('.dc-news')) return;
     const el = $d('.dc-news .dc-body');
     if (!el) return;
     el.innerHTML = CHANGELOG.map((r, i) => `<details class="cl-rel"${i === 0 ? ' open' : ''}><summary><span class="cl-v">v${esc(r.v)}</span><b>${esc(r.title)}</b><small>${esc(new Date(r.date + 'T12:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</small></summary>
@@ -195,6 +200,7 @@
     return `radial-gradient(120% 140% at 0% 0%, hsl(${a} 70% 48%) 0%, transparent 62%), radial-gradient(100% 120% at 100% 100%, hsl(${b} 65% 40%) 0%, transparent 60%), linear-gradient(135deg, hsl(${b} 45% 22%), hsl(${a} 35% 12%))`;
   }
   function paintServers() {
+    if (!$d('.ds-row')) return;
     const row = $d('.ds-row');
     if (!row) return;
     const list = D().servers;

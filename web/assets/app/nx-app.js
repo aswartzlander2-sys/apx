@@ -25,11 +25,13 @@
   async function boot() {
     const bootEl = $('#boot');
     const { data } = await window.db.auth.getSession();
+    window.AXBoot?.set(0.18);
     if (!data.session) {
       bootEl?.classList.add('gone'); return showAuth();
     }
     try {
       await NX.data.loadMe(data.session.user.id);
+      window.AXBoot?.set(0.36);
     } catch (e) {
       // Only an account that no longer exists signs out. A network blip or a
       // server error used to sign people out too; now they get Try again.
@@ -55,6 +57,7 @@
     applyTheme();
     try { await NX.data.loadInbox(); }
     catch (e) { NX.fail(e, 'Could not load your servers and messages'); }
+    window.AXBoot?.set(0.6);
     P().startPresence(NX.me);
     NX.data.startLive();
     NX.data.startCalls();
@@ -64,8 +67,10 @@
     // channels, so switching around is instant. At most ~3 s, then the rest
     // carries on in the background.
     await Promise.race([warmUp(), NX.sleep(3000)]);
+    window.AXBoot?.set(0.85);
     NX.on('route', route);
     route(firstRoute());
+    await window.AXBoot?.finish();
     bootEl?.classList.add('gone');
     setTimeout(() => bootEl?.remove(), 400);
     // New announcements pop up once; afterwards they live on the home page.
@@ -240,7 +245,7 @@
     });
     const addr = (u) => `${u.trim().toLowerCase()}@users.antiplex.local`;
     const busy = (f, on) => { const b = f.querySelector('.btn'); b.classList.toggle('busy', on); b.disabled = on; };
-    const done = async () => { el.remove(); document.body.classList.remove('is-auth'); document.body.insertAdjacentHTML('afterbegin', '<div class="boot" id="boot"><img class="mark" src="assets/img/logo.svg" alt=""></div>'); await boot(); };
+    const done = async () => { el.remove(); document.body.classList.remove('is-auth'); document.body.insertAdjacentHTML('afterbegin', '<div class="boot" id="boot"></div>'); window.AXBoot?.mount(); await boot(); };
     forms.in.onsubmit = async (e) => {
       e.preventDefault();
       const err = forms.in.querySelector('.err'); err.textContent = '';
@@ -352,7 +357,7 @@
     const lastDm = NX.data.ready ? NX.data.visibleDms()[0] : null;
     const items = [];
     const add = (key, html) => items.push({ key, html });
-    add('home', `<div class="r-item${(classic ? onDash : onHome) && !page ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn home" href="#/feed" data-go="feed" data-tip="${classic ? 'Home' : 'Home: feed, snaps and messages'}" data-tip-pos="right"><img src="assets/img/logo.svg" alt="Home"></a>${dmN && !classic ? `<span class="count">${dmN > 99 ? '99+' : dmN}</span>` : ''}</div>`);
+    add('home', `<div class="r-item${(classic ? onDash : onHome) && !page ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn home" href="#/home" data-go="home" data-tip="Home" data-tip-pos="right"><img src="assets/img/logo.svg" alt="Home"></a>${dmN && !classic ? `<span class="count">${dmN > 99 ? '99+' : dmN}</span>` : ''}</div>`);
     if (classic) {
       add('c-msg', `<div class="r-item r-classic${onHome && !onDash && !page ? ' on' : ''}"><span class="r-pip"></span><a class="r-btn tint" href="#/home" data-go="${lastDm ? 'dm/' + esc(lastDm.id) : 'home/online'}" data-tip="Messages" data-tip-pos="right"><i class="fa-solid fa-comment-dots"></i></a>${dmN ? `<span class="count">${dmN > 99 ? '99+' : dmN}</span>` : ''}</div>`);
       add('c-ann', '<div class="r-item r-classic"><span class="r-pip"></span><a class="r-btn tint" href="#/home" data-go="home" data-anns data-tip="Announcements" data-tip-pos="right"><i class="fa-solid fa-bullhorn"></i></a></div>');

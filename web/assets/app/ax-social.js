@@ -384,7 +384,7 @@
     main.innerHTML = '';
     main.onclick = (e) => { if (e.target.closest('[data-drawer]')) NX.openDrawer(); };
     const go = () => {
-      if (a === 'feed') return feedPage();
+      if (a === 'feed') { NX.go('home', { replace: true }); return; }
       if (a === 'snaps') return snapsPage();
       if (a === 'explore') return explorePage(b ? decodeURIComponent(b) : '');
       if (a === 'saved') return gridPage('Saved', 'fa-bookmark', 'saved_feed', {}, 'Posts you save show up here. Only you can see them.');
@@ -757,6 +757,107 @@
     openPost(a.getAttribute('href').slice(4));
   });
 
+  /* ================= Home: For you + messages, snaps and servers ================= */
+  let homeTab = NX.ls.get('ax_home_tab', 'foryou');
+  ax.mountHome = (host) => {
+    if (!host) return;
+    main = host.closest('#main') || main;
+    host.innerHTML = `<div class="ax-home">
+      <div class="ax-home-feed">
+        <div class="ax-tray-host"></div>
+        <button class="ax-composer" data-compose>${av(ME(), 40)}<span>What’s on your mind, ${esc(nameOf(ME()).split(' ')[0])}?</span><i class="fa-solid fa-images"></i><i class="fa-solid fa-camera" data-hcam title="Snap"></i></button>
+        <div class="ax-hometabs" role="tablist">
+          <button data-ht="foryou"${homeTab === 'foryou' ? ' class="on"' : ''}><i class="fa-solid fa-fire"></i> For you</button>
+          <button data-ht="following"${homeTab === 'following' ? ' class="on"' : ''}><i class="fa-solid fa-user-group"></i> Following</button>
+          <button data-ht="explore"${homeTab === 'explore' ? ' class="on"' : ''}><i class="fa-solid fa-compass"></i> Explore</button>
+        </div>
+        <div class="ax-list"></div><div class="ax-end"></div>
+      </div>
+      <aside class="ax-home-side">
+        <section class="ax-hcard" data-hc="dms"><header><h3><i class="fa-solid fa-paper-plane"></i> Messages</h3><span class="grow"></span><button class="icon-btn" data-h="newdm" title="New chat or group chat"><i class="fa-solid fa-pen-to-square"></i></button></header><div class="ax-hbody"></div></section>
+        <section class="ax-hcard" data-hc="snaps"><header><h3><i class="fa-solid fa-ghost"></i> Snaps</h3><span class="grow"></span><button class="icon-btn" data-h="cam" title="Open the camera"><i class="fa-solid fa-camera"></i></button></header><div class="ax-hbody"></div></section>
+        <section class="ax-hcard" data-hc="servers"><header><h3><i class="fa-solid fa-server"></i> Servers</h3><span class="grow"></span><button class="icon-btn" data-h="addsrv" title="Create or join a server"><i class="fa-solid fa-plus"></i></button></header><div class="ax-hbody"></div></section>
+        <section class="ax-hcard" data-hc="people"><header><h3><i class="fa-solid fa-user-plus"></i> People to follow</h3></header><div class="ax-hbody"></div></section>
+      </aside></div>`;
+    storyTray(host.querySelector('.ax-tray-host'));
+    const list = host.querySelector('.ax-list');
+    wirePosts(list, { reload: () => loadTab() });
+    const loadTab = () => {
+      list.innerHTML = '';
+      const old = host.querySelector('.ax-end'), end = old.cloneNode(); old.replaceWith(end);
+      const empty = `<div class="empty ax-empty"><div class="ico"><i class="fa-solid fa-seedling"></i></div><h3>Nothing here yet</h3><p>Follow people and share your first post — it all shows up here.</p></div>`;
+      if (homeTab === 'following') return pager(list, end, 'feed', {}, empty);
+      if (homeTab === 'explore') return pager(list, end, 'explore', {}, empty);
+      return offsetPager(list, end, 'for_you', empty);
+    };
+    host.querySelector('.ax-hometabs').onclick = (e) => {
+      const b = e.target.closest('[data-ht]'); if (!b) return;
+      homeTab = b.dataset.ht; NX.ls.set('ax_home_tab', homeTab);
+      host.querySelectorAll('[data-ht]').forEach((x) => x.classList.toggle('on', x === b));
+      loadTab();
+    };
+    host.querySelector('[data-compose]').onclick = (e) => { if (e.target.closest('[data-hcam]')) return NX.go('snaps'); composer({ onDone: () => loadTab() }); };
+    host.querySelector('.ax-home-side').onclick = async (e) => {
+      const h = e.target.closest('[data-h]')?.dataset.h;
+      if (h === 'newdm') return NX.newDmDialog?.();
+      if (h === 'cam') return NX.go('snaps');
+      if (h === 'addsrv') return document.querySelector('#rail [data-add]')?.click();
+      const go = e.target.closest('[data-go]'); if (go) { e.preventDefault(); return NX.go(go.dataset.go); }
+      const sn = e.target.closest('[data-snapto]'); if (sn) { if (sn.dataset.open) return openSnap(sn.dataset.open); ax.snapTo = sn.dataset.snapto; return NX.go('snaps'); }
+    };
+    loadTab();
+    paintHomeSide(host);
+    const offs = [NX.on('dms', () => paintHomeSide(host)), NX.on('servers', () => paintHomeSide(host)), NX.on('ax-snaps', () => paintHomeSide(host))];
+    const watch = setInterval(() => { if (!host.isConnected) { offs.forEach((f) => f()); clearInterval(watch); } }, 2000);
+  };
+  async function offsetPager(list, end, fn, empty) {
+    let off = 0, done = false, busy = false, first = true;
+    const more = async () => {
+      if (busy || done || !list.isConnected) return; busy = true;
+      end.innerHTML = '<div class="ax-spin"><i class="fa-solid fa-circle-notch fa-spin"></i></div>';
+      try {
+        const rows = await rpc(fn, { p_offset: off, p_limit: 12 });
+        if (first && !rows.length) list.innerHTML = empty;
+        first = false; off += rows.length;
+        rows.forEach((p) => { if (!list.querySelector(`[data-post="${p.id}"]`)) list.insertAdjacentHTML('beforeend', postCard(p)); });
+        if (rows.length < 12) done = true;
+      } catch (e) { list.insertAdjacentHTML('beforeend', `<p class="err">${esc(e.message)}</p>`); done = true; }
+      end.innerHTML = done && list.children.length > 2 ? '<p class="faint ax-allcaught"><i class="fa-solid fa-check"></i> You’re all caught up</p>' : '';
+      busy = false;
+    };
+    const io = new IntersectionObserver((es) => { if (es[0].isIntersecting) more(); }, { rootMargin: '700px' });
+    io.observe(end);
+    await more();
+  }
+  async function paintHomeSide(host) {
+    if (!host?.isConnected) return;
+    const card = (k) => host.querySelector(`[data-hc="${k}"] .ax-hbody`);
+    // messages: chats and group chats, newest first
+    const dms = (NX.data.ready ? NX.data.visibleDms() : []).slice(0, 7);
+    card('dms').innerHTML = dms.length ? dms.map((c) => {
+      const o = c.people[0], unread = c.unread > 0;
+      const title = NX.data.dmTitle ? NX.data.dmTitle(c) : nameOf(o);
+      const last = c.last ? (c.last.author_id === ME().id ? 'You: ' : '') + (c.last.content || 'Sent a file') : (c.is_group ? `${c.people.length + 1} members` : 'Say hi 👋');
+      return `<a class="ax-hrow${unread ? ' unread' : ''}" href="#/dm/${esc(c.id)}" data-go="dm/${esc(c.id)}">${c.is_group ? '<span class="av ax-gav"><i class="fa-solid fa-user-group"></i></span>' : av(o, 38)}<span><b>${esc(title)}</b><small>${esc(String(last).slice(0, 60))}</small></span>${unread ? `<em>${c.unread > 99 ? '99+' : c.unread}</em>` : ''}</a>`;
+    }).join('') + '<a class="ax-hmore" href="#/home/online" data-go="home/online">Friends & all messages</a>'
+      : '<p class="faint">No chats yet. Start one with <i class="fa-solid fa-pen-to-square"></i> — pick one friend, or several for a group chat.</p>';
+    // snaps: friends to snap, with streaks; new snaps open straight away
+    const [inbox, friends] = await Promise.all([rpc('snap_inbox').catch(() => []), friendsList().catch(() => [])]);
+    if (!host.isConnected) return;
+    const by = new Map(inbox.map((x) => [x.id, x]));
+    const people = [...inbox.map((x) => x), ...friends.filter((f) => !by.has(f.id))].slice(0, 12);
+    card('snaps').innerHTML = people.length ? `<div class="ax-snapstrip">${people.map((f) => {
+      const x = by.get(f.id), nNew = x?.unopened?.length || 0;
+      return `<button class="ax-snapf${nNew ? ' new' : ''}" data-snapto="${esc(f.id)}"${nNew ? ` data-open="${esc(x.unopened[0].id)}"` : ''} title="${nNew ? 'Open snap from ' : 'Snap '}${esc(nameOf(f))}">${av(f, 46)}<small>${esc(f.username)}</small>${x?.streak ? `<em>🔥${x.streak}</em>` : ''}</button>`;
+    }).join('')}</div>` : '<p class="faint">Snaps go to friends. Follow people — when they follow back you’re friends.</p>';
+    // servers, Discord-style
+    const servers = NX.data.ready ? NX.data.servers : [];
+    card('servers').innerHTML = servers.length ? `<div class="ax-srvs">${servers.slice(0, 12).map((sv) => `<a class="ax-srv${sv.unread ? ' unread' : ''}" href="#/s/${esc(sv.id)}" data-go="s/${esc(sv.id)}" title="${esc(sv.name)}">${sv.icon_url ? `<img src="${esc(sv.icon_url)}" alt="">` : `<span>${esc(String(sv.name).split(/\s+/).map((w) => [...w][0] || '').join('').slice(0, 3).toUpperCase())}</span>`}</a>`).join('')}</div>`
+      : '<p class="faint">Servers are group spaces with channels, voice and video. Create one or join with an invite.</p>';
+    const sugg = await rpc('suggested_people', { p_limit: 5 }).catch(() => []);
+    if (host.isConnected) card('people').innerHTML = sugg.length ? `<div class="ax-people">${sugg.map((x) => personRow(x)).join('')}</div>` : '<p class="faint">You’re following everyone here.</p>';
+  }
+
   const SOCIAL = ['feed', 'explore', 'saved', 'u', 'p', 'notifications', 'requests', 'snaps'];
   ax.isSocial = (r) => SOCIAL.includes(r);
   ax.renderMain = (m, parts) => {
@@ -808,10 +909,12 @@
     const friends = await friendsList();
     if (!friends.length) { NX.toast('Snaps go to friends — add some first.', { err: true }); return false; }
     const pick = new Set();
-    const body = NX.h(`<div class="ax-pick">${friends.map((f) => `<label class="ax-person"><input type="checkbox" value="${esc(f.id)}">${av(f, 36)}<span><b>${esc(nameOf(f))}</b><small>@${esc(f.username)}</small></span></label>`).join('')}</div>`);
+    if (ax.snapTo && friends.some((f) => f.id === ax.snapTo)) pick.add(ax.snapTo);
+    const body = NX.h(`<div class="ax-pick">${friends.map((f) => `<label class="ax-person"><input type="checkbox" value="${esc(f.id)}"${pick.has(f.id) ? ' checked' : ''}>${av(f, 36)}<span><b>${esc(nameOf(f))}</b><small>@${esc(f.username)}</small></span></label>`).join('')}</div>`);
     body.onchange = (ev) => { ev.target.checked ? pick.add(ev.target.value) : pick.delete(ev.target.value); };
     const ok = await NX.modal({ title: 'Send to…', body, foot: [{ label: 'Cancel', value: null }, { label: 'Send', cls: 'btn-primary', primary: true, value: true }] }).result;
     if (!ok || !pick.size) return false;
+    ax.snapTo = null;
     try {
       NX.toast('Sending…', { icon: 'fa-paper-plane' });
       const up = await upload(file, 'snap');

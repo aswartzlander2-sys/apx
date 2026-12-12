@@ -70,7 +70,7 @@ func usage() {
 Commands:
   start        Start Antiplex (opens the setup wizard the first time)
   stop         Stop the running server
-  restart      Restart the server (add --reinit to replay setup)
+  restart      Restart the server
   status       Show the frontend URL and backend status
   tls          Encrypt the connection (apx tls --self-signed, or --off)
   re-install   Reinstall over an existing installation
@@ -82,7 +82,7 @@ Commands:
 
 Options:
   --tui        (start / re-install) Use the text-mode setup wizard
-  --reinit     (restart) Replay initialization, keeping accounts and files`)
+`)
 }
 
 func main() {

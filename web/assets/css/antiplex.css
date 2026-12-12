@@ -53,3 +53,14 @@
 .pg-ico, .pg-hero-ico, .adm-top-ic { color: #fff !important; }
 .pg-nav button.on::before { background: #fff !important; }
 .pg-brand .pg-ban, .adm-id-ban { background: linear-gradient(135deg, #2a2a30, #121214) !important; }
+
+/* loading screen: the squares grid — grey twinkling while loading, settling to black/grey when ready */
+.boot.ax-boot { background: #070708; display: block; transition: opacity .45s ease; }
+.boot.ax-boot svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.boot.ax-boot rect { fill: #8e8e96; opacity: .1; animation: axBootTw 3s ease-in-out infinite; transition: fill .5s ease, opacity .5s ease; }
+.boot.ax-boot rect.on { animation: none; fill: #1c1c20; opacity: 1; }
+.boot.ax-boot rect.on:nth-child(3n) { fill: #2a2a2f; }
+.boot.ax-boot rect.on:nth-child(7n) { fill: #111113; }
+@keyframes axBootTw { 0%, 100% { opacity: .06; } 50% { opacity: .3; } }
+.boot.ax-boot .boot-fail { z-index: 2; }
+@media (prefers-reduced-motion: reduce) { .boot.ax-boot rect { animation: none; } }

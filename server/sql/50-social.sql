@@ -1003,3 +1003,25 @@ end $$;
 
 grant execute on function public.follow_user(uuid), public.unfollow_user(uuid), public.accept_follow(uuid), public.remove_follower(uuid),
   public.send_friend_request(text), public.accept_friend_request(uuid), public.remove_friend(uuid), public.follow_requests() to authenticated;
+
+/* ======================= For you ======================= */
+-- Your people's posts and popular public posts from the last 30 days, ranked by likes, comments,
+-- whether they're from someone you know, and how new they are. Paged by offset.
+create or replace function public.for_you(p_offset int default 0, p_limit int default 15)
+returns setof jsonb language sql stable security invoker set search_path = public as $$
+  select public.ax_post_json(x) from public.posts x
+  join (
+    select p.id, (
+      (select count(*) from public.post_likes l where l.post_id = p.id) * 2
+      + (select count(*) from public.post_comments c where c.post_id = p.id) * 3
+      + case when p.author_id = auth.uid() then 6
+             when public.ax_friends(auth.uid(), p.author_id) then 30
+             when public.ax_follows(auth.uid(), p.author_id) then 20 else 0 end
+      + 4) / power(extract(epoch from (now() - p.created_at)) / 3600 + 2, 1.3) as score
+    from public.posts p
+    where p.created_at > now() - interval '30 days'
+  ) r on r.id = x.id
+  order by r.score desc, x.created_at desc
+  offset greatest(coalesce(p_offset, 0), 0) limit least(greatest(coalesce(p_limit, 15), 1), 50);
+$$;
+grant execute on function public.for_you(int, int) to authenticated;
