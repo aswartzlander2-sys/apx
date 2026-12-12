@@ -1,6 +1,6 @@
 {
   "name": "antiplex-server",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "description": "Antiplex backend + frontend servers",
   "type": "module",

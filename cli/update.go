@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	repoOwner           = "aswartzlander2-school"
-	repoName            = "antiplex"
+	repoOwner           = "aswartzlander2-sys"
+	repoName            = "apx"
 	updateCheckInterval = 30 * time.Minute
 )
 
@@ -176,11 +176,24 @@ func cmdUpdate(args []string) int {
 		return 1
 	}
 	writeUpdateState(updateState{LastCheck: time.Now(), Latest: latest})
-	if !newer(Version, latest) {
+	// The installed app can be older than this command (e.g. the command was re-installed by
+	// itself): then only the app is updated.
+	appBehind := false
+	if inst, e := loadInstall(); e == nil && newer(inst.Version, latest) {
+		appBehind = true
+	}
+	cliBehind := newer(Version, latest)
+	if !cliBehind && !appBehind {
 		fmt.Printf("%s✓ Already up to date (%s).%s\n", green, Version, reset)
 		return 0
 	}
-	fmt.Printf("Updating Antiplex %s → %s%s%s…\n", Version, bold, latest, reset)
+	from := Version
+	if !cliBehind {
+		if inst, e := loadInstall(); e == nil {
+			from = inst.Version
+		}
+	}
+	fmt.Printf("Updating Antiplex %s → %s%s%s…\n", from, bold, latest, reset)
 
 	// System-wide (admin) installs live in root-owned directories (e.g. /opt/antiplex). If we are
 	// not root, re-run the whole update under sudo — passing the state file so the elevated process
@@ -200,6 +213,16 @@ func cmdUpdate(args []string) int {
 		}
 	}
 
+	if cliBehind {
+		if code := updateBinary(latest); code != 0 {
+			return code
+		}
+	}
+	return updateInstalledApp(latest)
+}
+
+// updateBinary replaces this apx command with the release's build.
+func updateBinary(latest string) int {
 	exe, err := os.Executable()
 	if err != nil {
 		fmt.Printf("%s✗ Cannot find this executable: %v%s\n", red, err, reset)
@@ -249,14 +272,18 @@ func cmdUpdate(args []string) int {
 		return 1
 	}
 	fmt.Printf("%s✓ Updated the CLI to %s.%s\n", green, latest, reset)
+	return 0
+}
 
+// updateInstalledApp installs the release's app bundle over the installed app and restarts it.
+func updateInstalledApp(latest string) int {
 	// If Antiplex is installed, update the app (server + web) too and restart it, so server-side
 	// fixes are delivered — not only the CLI binary.
 	if inst, err := loadInstall(); err == nil {
 		fmt.Printf("%sUpdating the installed app…%s\n", dim, reset)
 		if err := updateApp(inst, latest); err != nil {
 			fmt.Printf("%s! The CLI updated, but the app update failed: %v%s\n", yellow, err, reset)
-			fmt.Printf("  Run %sgnito re-install%s to finish updating.\n", bold, reset)
+			fmt.Printf("  Run %sapx re-install%s to finish updating.\n", bold, reset)
 			return 1
 		}
 		inst.Version = latest
