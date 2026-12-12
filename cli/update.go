@@ -217,6 +217,16 @@ func cmdUpdate(args []string) int {
 		if code := updateBinary(latest); code != 0 {
 			return code
 		}
+		// let the new apx update the app (it has the newest update code)
+		if self, e := os.Executable(); e == nil {
+			c := exec.Command(self, "update")
+			c.Env = append(os.Environ(), "GNITO_STATE_FILE="+stateFile())
+			c.Stdin, c.Stdout, c.Stderr = os.Stdin, os.Stdout, os.Stderr
+			if c.Run() == nil {
+				return 0
+			}
+			return 1
+		}
 	}
 	return updateInstalledApp(latest)
 }

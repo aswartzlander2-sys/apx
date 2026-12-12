@@ -575,7 +575,8 @@ func currentOwner() (uid, gid int, name string) {
 // loopback. Used by "apx update" so server/web fixes are delivered, not just the CLI binary.
 func updateApp(inst *Install, version string) error {
 	in := &installer{emit: func(Progress) {}}
-	stage, err := os.MkdirTemp("", "apx-appupd-")
+	// stage next to the app (same disk), so the final rename can't cross filesystems
+	stage, err := os.MkdirTemp(filepath.Dir(inst.AppDir), ".apx-appupd-")
 	if err != nil {
 		return err
 	}
