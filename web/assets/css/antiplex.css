@@ -64,3 +64,6 @@
 @keyframes axBootTw { 0%, 100% { opacity: .06; } 50% { opacity: .3; } }
 .boot.ax-boot .boot-fail { z-index: 2; }
 @media (prefers-reduced-motion: reduce) { .boot.ax-boot rect { animation: none; } }
+/* "Add friend" and other confirm buttons: pure white/black too */
+.btn-ok { background: #fff !important; color: #000 !important; border: 1px solid #fff !important; box-shadow: none !important; }
+.btn-ok:hover:not(:disabled) { background: #000 !important; color: #fff !important; }
