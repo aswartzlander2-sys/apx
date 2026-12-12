@@ -254,7 +254,7 @@ export class ApxApp {
       const need = [...new Set(ids)].filter((x) => x && !people.has(x));
       if (need.length) (await this.rest({ table: 'profiles', select: 'id,username,display_name', filters: [{ col: 'id', op: 'in', val: need }] })).forEach((p) => people.set(p.id, p));
     };
-    await who(msgs.map((m) => m.author_id));
+    await who([...msgs.map((m) => m.author_id), this.uid]);
     const markRead = () => (kind === 'dm' ? this.rpc('nx_mark_dm_read', { p_conv: id }) : this.rpc('nx_mark_channel_read', { p_channel: id })).catch(() => {});
     markRead();
     // live: new rows for this chat (each one re-checked against what this person may see)
