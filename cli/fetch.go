@@ -182,6 +182,16 @@ func bundleSource(root, dest string) (string, error) {
 				link, _ = os.Readlink(p)
 			}
 			hdr, err := tar.FileInfoHeader(info, link)
+			if err == nil && hdr.Typeflag != tar.TypeSymlink {
+				// world-readable app files whatever the build machine's umask was (the service
+				// user must be able to read them); keep the executable bit where it was set
+				if d.IsDir() || info.Mode()&0o111 != 0 {
+					hdr.Mode = 0o755
+				} else {
+					hdr.Mode = 0o644
+				}
+				hdr.Uname, hdr.Gname, hdr.Uid, hdr.Gid = "", "", 0, 0
+			}
 			if err != nil {
 				return err
 			}
