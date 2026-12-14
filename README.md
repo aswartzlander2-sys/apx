@@ -26,13 +26,15 @@ approved followers, snaps only while they're being viewed, …).
 
 ## Install
 
-The repository is private, so the installer needs a GitHub token that can read it (your `gh`
-login, or a fine-grained token with *Contents: read* on this repo). It's saved in `~/.apx/token`
-so `apx` can update itself.
+```sh
+curl -fsSL https://raw.githubusercontent.com/aswartzlander2-sys/apx/main/install.sh | sh
+apx start
+```
+
+Update an existing install in place (keeps everything):
 
 ```sh
-T=$(gh auth token); curl -fsSL -H "Authorization: token $T" https://raw.githubusercontent.com/aswartzlander2-sys/apx/main/install/install.sh | APX_TOKEN=$T sh
-apx start
+curl -fsSL https://raw.githubusercontent.com/aswartzlander2-sys/apx/main/update.sh | sh
 ```
 
 `apx start` opens the setup wizard the first time, then starts the server. The first visit to the
